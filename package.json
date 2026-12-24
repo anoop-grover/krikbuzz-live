@@ -46,7 +46,7 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0"
   },
-  "dependencies": {
-  "prisma": "^7.10.1"
-}
+    "dependencies": {
+    "prisma": "^7.10.1"
+  }
 }
