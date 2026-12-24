@@ -1,0 +1,7 @@
+node_modules
+dist
+.next
+next-env.d.ts
+apps/api/src/generated
+package-lock.json
+prisma/migrations
