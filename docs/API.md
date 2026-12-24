@@ -5,19 +5,20 @@ Base URL: `http://localhost:4000`. Bodies are JSON, up to 16 KB. Response types 
 
 ## Routes
 
-| Method and path                     | Access    | Phase 1 behaviour            |
+| Method and path                     | Access    | Status                       |
 | ----------------------------------- | --------- | ---------------------------- |
 | `GET /api/health`                   | Public    | Works                        |
 | `POST /api/auth/signup`             | Public    | Works                        |
 | `POST /api/auth/login`              | Public    | Works                        |
 | `GET /api/users/me`                 | Signed in | Works                        |
 | `GET /api/matches`                  | Public    | Works                        |
-| `GET /api/matches/:id/balls`        | Public    | Works; empty until Phase 2   |
+| `GET /api/matches/:id`              | Public    | Works                        |
+| `GET /api/matches/:id/balls`        | Public    | Works                        |
 | `GET /api/matches/:id/leaderboard`  | Public    | Works; empty until Phase 3   |
 | `POST /api/matches/:id/predictions` | Signed in | Checks the request, then 501 |
 | `POST /api/matches/:id/chat`        | Signed in | Checks the request, then 501 |
 | `POST /api/matches/:id/ask`         | Public    | Checks the request, then 501 |
-| `POST /api/matches/:id/simulate`    | Admin     | Checks the request, then 501 |
+| `POST /api/matches/:id/simulate`    | Admin     | Works                        |
 
 The 501 routes already enforce sign-in, role, input and match existence. They store nothing.
 
@@ -56,6 +57,7 @@ Every error has the same shape. `details` is present only for some codes.
 | 403    | `FORBIDDEN`           | Signed in, but not an admin                           |
 | 404    | `NOT_FOUND`           | No such match or route                                |
 | 409    | `EMAIL_TAKEN`         | An account with this email exists                     |
+| 409    | `MATCH_NOT_READY`     | The match lacks players or innings                    |
 | 413    | `PAYLOAD_TOO_LARGE`   | The body is over 16 KB                                |
 | 500    | `INTERNAL_ERROR`      | Unexpected; the cause is in the server log            |
 | 501    | `NOT_IMPLEMENTED`     | Ships in the phase given by `details.phase`           |
@@ -95,6 +97,16 @@ for a wrong password and an unknown email.
 
 `200 {"matches": [...]}`, newest first, at most 50. Each match has its teams, status, `lastSeq` and
 `currentInnings` (or null).
+
+### `GET /api/matches/:id`
+
+Everything needed to draw the match centre, taken at one moment:
+
+- `match`: as in the list above.
+- `score`: the full score, in the same format as the WebSocket's [score message](WEBSOCKET.md).
+- `recentBalls`: up to 36 balls, oldest first.
+
+To follow the match from there, open the WebSocket with `since` set to `score.seq`.
 
 ### `GET /api/matches/:id/balls?since=<seq>&limit=<n>`
 
@@ -158,4 +170,6 @@ split by correct predictions; if those match too, the rank is shared.
 
 ### `POST /api/matches/:id/simulate`
 
-Admin only. No body.
+Admin only. Bowls balls straight away, on top of the simulator's own. Everyone watching receives them.
+
+`{ "balls": 6 }`, 1-30, default 1. Returns `200 { "balls": [...] }`.

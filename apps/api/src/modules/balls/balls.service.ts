@@ -3,7 +3,7 @@ import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 
 const playerSelect = { select: { id: true, name: true } } as const;
 
-const ballInclude = {
+export const ballInclude = {
   innings: { select: { number: true } },
   striker: playerSelect,
   nonStriker: playerSelect,

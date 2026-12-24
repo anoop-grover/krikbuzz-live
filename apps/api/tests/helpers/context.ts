@@ -5,6 +5,10 @@ import { createApp } from '../../src/app.js';
 import { loadEnv } from '../../src/config/env.js';
 import { createLogger } from '../../src/config/logger.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { createBallsService } from '../../src/modules/balls/balls.service.js';
+import { createMatchesService } from '../../src/modules/matches/matches.service.js';
+import { MatchEngine } from '../../src/services/match-engine.js';
+import { MatchHub } from '../../src/services/match-hub.js';
 import { connectTestDatabase, testDatabaseUrl } from './test-database.js';
 
 export const testEnv = loadEnv({
@@ -15,15 +19,18 @@ export const testEnv = loadEnv({
   CORS_ORIGINS: 'http://localhost:3000',
 });
 
-export interface TestContext {
-  app: Express;
-  prisma: PrismaClient;
+/** The app wired to the test database. Pass another client to simulate a broken one. */
+export function createTestContext(prisma: PrismaClient = connectTestDatabase()) {
+  const logger = createLogger(testEnv);
+  const hub = new MatchHub();
+  const engine = new MatchEngine(prisma, hub);
+  const matches = createMatchesService(prisma);
+  const balls = createBallsService(prisma);
+  const app: Express = createApp({ env: testEnv, prisma, logger, engine, matches, balls });
+  return { app, prisma, logger, hub, engine, matches, balls };
 }
 
-export function createTestContext(): TestContext {
-  const prisma = connectTestDatabase();
-  return { prisma, app: createApp({ env: testEnv, prisma, logger: createLogger(testEnv) }) };
-}
+export type TestContext = ReturnType<typeof createTestContext>;
 
 let counter = 0;
 

@@ -56,9 +56,12 @@ The two roles are inserted by the migration, so signup works on a database that 
 
 ## Design notes
 
-- **Ball order.** `seq` increases across a whole match, not per innings. Phase 2 will increment
-  `Match.lastSeq` in the transaction that inserts the ball; the row lock keeps numbers in order.
+- **Ball order.** `seq` increases across a whole match, not per innings. The transaction that
+  inserts a ball first increments `Match.lastSeq`; that row lock keeps numbers consecutive.
+- **No separate game state.** Who is batting, who bowls next and free hits are all worked out from
+  stored balls, so a restart continues exactly where the match was.
 - **Endless demo match.** Innings numbers are not limited to 2, so `demo` can keep going under one ID.
+  Even-numbered innings chase the total of the innings before.
 - **Predictions store an innings number**, not a foreign key, so a fan can predict the first over of
   an innings that has not been created yet.
 

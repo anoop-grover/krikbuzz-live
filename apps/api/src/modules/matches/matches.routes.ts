@@ -1,8 +1,8 @@
 import { Router, type RequestHandler } from 'express';
-import { z } from 'zod';
 import { currentUser, requireAdmin } from '../../middleware/auth.js';
-import { MAX_INT, validate } from '../../utils/validation.js';
-import type { SimulationService } from '../admin/simulation.service.js';
+import type { MatchEngine } from '../../services/match-engine.js';
+import { notFound } from '../../utils/errors.js';
+import { validate } from '../../utils/validation.js';
 import { askSchema } from '../ai/ask.schemas.js';
 import type { AskService } from '../ai/ask.service.js';
 import type { BallsService } from '../balls/balls.service.js';
@@ -11,15 +11,8 @@ import type { ChatService } from '../chat/chat.service.js';
 import type { LeaderboardService } from '../leaderboard/leaderboard.service.js';
 import { predictionSchema } from '../predictions/predictions.schemas.js';
 import type { PredictionsService } from '../predictions/predictions.service.js';
+import { ballsQuerySchema, matchIdSchema, simulateSchema } from './matches.schemas.js';
 import type { MatchesService } from './matches.service.js';
-
-const matchIdSchema = z.string().regex(/^[\w-]{1,64}$/, 'is not a valid match ID');
-
-const wholeNumber = z.string().regex(/^\d+$/, 'must be a whole number').transform(Number);
-const ballsQuerySchema = z.object({
-  since: wholeNumber.pipe(z.number().max(MAX_INT)).default(0),
-  limit: wholeNumber.pipe(z.number().min(1).max(1000)).default(500),
-});
 
 export interface MatchRouteServices {
   matches: MatchesService;
@@ -28,21 +21,25 @@ export interface MatchRouteServices {
   predictions: PredictionsService;
   chat: ChatService;
   ask: AskService;
-  simulation: SimulationService;
+  engine: MatchEngine;
 }
 
 export function matchesRoutes(services: MatchRouteServices, authenticate: RequestHandler): Router {
-  const { matches, balls, leaderboard, predictions, chat, ask, simulation } = services;
+  const { matches, balls, leaderboard, predictions, chat, ask, engine } = services;
   const router = Router();
 
   const existingMatchId = async (raw: unknown): Promise<string> => {
     const id = validate(matchIdSchema, raw);
-    await matches.assertExists(id);
+    if ((await matches.findLastSeq(id)) === null) throw notFound('Match');
     return id;
   };
 
   router.get('/', async (_req, res) => {
     res.json({ matches: await matches.list() });
+  });
+
+  router.get('/:id', async (req, res) => {
+    res.json(await matches.getDetail(validate(matchIdSchema, req.params.id)));
   });
 
   router.get('/:id/balls', async (req, res) => {
@@ -75,8 +72,11 @@ export function matchesRoutes(services: MatchRouteServices, authenticate: Reques
   });
 
   router.post('/:id/simulate', authenticate, requireAdmin, async (req, res) => {
+    const { balls: count } = validate(simulateSchema, req.body);
     const matchId = await existingMatchId(req.params.id);
-    res.json(await simulation.simulate(matchId));
+    const bowled = [];
+    for (let i = 0; i < count; i += 1) bowled.push((await engine.bowl(matchId)).ball);
+    res.json({ balls: bowled });
   });
 
   return router;

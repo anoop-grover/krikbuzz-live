@@ -21,6 +21,9 @@ const envSchema = z.object({
         .filter(Boolean),
     )
     .pipe(z.array(z.url({ protocol: /^https?$/, error: 'must be a list of http(s) origins' }))),
+  SIMULATOR_ENABLED: z.stringbool().default(true),
+  // The demo match promises a ball at least every 3 seconds; the default leaves some slack.
+  BALL_INTERVAL_MS: z.coerce.number().int().min(100).max(3000).default(2500),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 

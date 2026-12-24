@@ -1,9 +1,7 @@
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app.js';
 import { createPrisma } from '../src/config/database.js';
-import { createLogger } from '../src/config/logger.js';
-import { createTestContext, testEnv } from './helpers/context.js';
+import { createTestContext } from './helpers/context.js';
 
 const ctx = createTestContext();
 afterAll(() => ctx.prisma.$disconnect());
@@ -16,7 +14,7 @@ describe('GET /api/health', () => {
 
   it('returns 503 when the database is unreachable', async () => {
     const prisma = createPrisma({ url: 'postgresql://nobody@127.0.0.1:1/none', poolMax: 1 });
-    const app = createApp({ env: testEnv, prisma, logger: createLogger(testEnv) });
+    const { app } = createTestContext(prisma);
     const response = await request(app).get('/api/health').expect(503);
     expect(response.body).toEqual({ status: 'unavailable' });
     await prisma.$disconnect();

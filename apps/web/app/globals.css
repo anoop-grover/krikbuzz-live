@@ -1,14 +1,35 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-pitch-950: #0a101c;
-  --color-pitch-900: #111a2b;
-  --color-pitch-700: #26344d;
-  --color-chalk: #f2f5fa;
-  --color-chalk-dim: #a3b1c9;
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+
+  --color-night: #0b1524;
+  --color-stand: #122036;
+  --color-rail: #2a3f61;
+  --color-chalk: #eef3fb;
+  --color-dim: #a3b5d1;
+
+  /* Green means live and nothing else. */
+  --color-live: #3ddc84;
+  --color-four: #6cc0ff;
+  --color-six: #ffc552;
+  --color-out: #ff6b61;
 }
 
 body {
-  background: var(--color-pitch-950);
+  background: var(--color-night);
   color: var(--color-chalk);
+}
+
+/* Broadcast-graphic lettering: the wide cut of the same typeface. */
+@utility type-wide {
+  font-stretch: 125%;
+  letter-spacing: -0.02em;
+}
+
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--color-chalk);
+    outline-offset: 2px;
+  }
 }

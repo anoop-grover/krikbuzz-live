@@ -33,7 +33,7 @@ describe('GET /api/matches', () => {
       lastSeq: 0,
       homeTeam: { shortName: 'BLR' },
       awayTeam: { shortName: 'MUM' },
-      currentInnings: { number: 1, status: 'NOT_STARTED', runs: 0, wickets: 0, legalBalls: 0 },
+      currentInnings: { number: 1, status: 'NOT_STARTED', runs: 0, overs: '0.0', runRate: 0 },
     });
   });
 });
@@ -53,6 +53,29 @@ describe('demo seed', () => {
     expect(match.innings).toHaveLength(1);
     expect(await prisma.player.count()).toBe(22);
     await prisma.match.update({ where: { id: 'demo' }, data: { status: 'SCHEDULED', lastSeq: 0 } });
+  });
+});
+
+describe('GET /api/matches/:id', () => {
+  it('returns the match, its score and recent balls', async () => {
+    const response = await request(app).get('/api/matches/demo').expect(200);
+    expect(response.body).toMatchObject({
+      match: { id: 'demo' },
+      score: {
+        type: 'score',
+        seq: 0,
+        innings: { number: 1, runs: 0, wickets: 0, overs: '0.0', runRate: 0 },
+        striker: { name: 'Aarush Kamath', runs: 0, balls: 0 },
+        nonStriker: { name: 'Nikhil Hegde' },
+        bowler: null,
+        chase: null,
+      },
+      recentBalls: [],
+    });
+  });
+
+  it('returns 404 for an unknown match', async () => {
+    await request(app).get('/api/matches/unknown').expect(404);
   });
 });
 
@@ -243,14 +266,45 @@ describe('POST /api/matches/:id/simulate', () => {
     await simulate(token).expect(403);
   });
 
-  it('lets an admin through to the Phase 2 placeholder', async () => {
-    const response = await simulate(adminToken).expect(501);
-    expect(response.body.error).toMatchObject({ code: 'NOT_IMPLEMENTED', details: { phase: 2 } });
+  it('bowls the number of balls an admin asks for, one by default', async () => {
+    const one = await simulate(adminToken).expect(200);
+    expect(one.body.balls).toHaveLength(1);
+    const { seq } = one.body.balls[0];
+
+    const three = await post('/api/matches/demo/simulate', { balls: 3 }, adminToken).expect(200);
+    expect(three.body.balls.map((b: { seq: number }) => b.seq)).toEqual([
+      seq + 1,
+      seq + 2,
+      seq + 3,
+    ]);
+
+    const stored = await request(app)
+      .get(`/api/matches/demo/balls?since=${seq - 1}`)
+      .expect(200);
+    expect(stored.body.balls).toEqual([...one.body.balls, ...three.body.balls]);
+    await post('/api/matches/demo/simulate', { balls: 31 }, adminToken).expect(400);
+  });
+
+  it('returns 409 for a match without innings, and does not use up a ball number', async () => {
+    const { id } = await prisma.match.create({
+      data: {
+        title: 'Empty',
+        venue: 'Nowhere',
+        oversPerInnings: 20,
+        homeTeamId: 'demo-team-blr',
+        awayTeamId: 'demo-team-mum',
+        startsAt: new Date(),
+      },
+    });
+    const response = await post(`/api/matches/${id}/simulate`, {}, adminToken).expect(409);
+    expect(response.body.error.code).toBe('MATCH_NOT_READY');
+    const match = await prisma.match.findUniqueOrThrow({ where: { id } });
+    expect(match).toMatchObject({ lastSeq: 0, status: 'SCHEDULED' });
   });
 
   it('stops working as soon as an admin is demoted', async () => {
     const { user, token } = await createAccount(ctx, 'ADMIN');
-    await simulate(token).expect(501);
+    await simulate(token).expect(200);
     await prisma.user.update({ where: { id: user.id }, data: { roleName: 'FAN' } });
     await simulate(token).expect(403);
   });

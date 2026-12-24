@@ -18,18 +18,19 @@
     "build": "prisma generate && npm run build --workspaces",
     "start:api": "npm run start -w @krikbuzz/api",
     "start:web": "npm run start -w @krikbuzz/web",
-    "typecheck": "npm run typecheck --workspaces",
+    "typecheck": "npm run typecheck --workspaces && tsc -p e2e",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "npm run test -w @krikbuzz/api",
+    "test": "npm run test --workspaces --if-present",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:test": "tsx prisma/migrate-test-db.ts",
     "db:seed": "tsx --env-file-if-exists=.env prisma/seed.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "test:e2e": "npm run build && playwright test"
   },
   "overrides": {
     "mysql2": "^3.27.0",
@@ -37,6 +38,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",
     "concurrently": "^10.1.0",
     "eslint": "^10.17.0",
@@ -46,7 +48,7 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0"
   },
-    "dependencies": {
+  "dependencies": {
     "prisma": "^7.10.1"
   }
 }
