@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: krikbuzz
+          POSTGRES_PASSWORD: krikbuzz
+          POSTGRES_DB: krikbuzz_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U krikbuzz -d krikbuzz_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    env:
+      TEST_DATABASE_URL: postgresql://krikbuzz:krikbuzz@localhost:5432/krikbuzz_test?schema=public
+      TEST_REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run db:migrate:test
+      - run: npm run check
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-test-results
+          path: test-results
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start everything and wait until it is healthy
+        env:
+          JWT_SECRET: ci-only-secret-that-is-long-enough-to-pass
+        run: docker compose --profile app up --build --detach --wait --wait-timeout 180
+      - name: Two servers deliver every ball to every viewer
+        run: |
+          npm ci --ignore-scripts
+          node scripts/load-test.mjs --url http://localhost:4000,http://localhost:4001 --clients 50 --seconds 15 --check
+      - if: failure()
+        run: docker compose --profile app logs --tail 100

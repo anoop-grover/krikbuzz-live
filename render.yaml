@@ -1,0 +1,49 @@
+# Render blueprint: the API, PostgreSQL and Redis. The web app goes to Vercel.
+# See docs/DEPLOYMENT.md.
+databases:
+  - name: krikbuzz-db
+    databaseName: krikbuzz
+    plan: free
+    postgresMajorVersion: '16'
+
+services:
+  - type: keyvalue
+    name: krikbuzz-redis
+    plan: free
+    maxmemoryPolicy: volatile-lru
+    ipAllowList: []
+
+  - type: web
+    name: krikbuzz-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run db:generate && npm run build -w @krikbuzz/api
+    startCommand: npm run start:deploy
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '22'
+      - key: DATABASE_URL
+        fromDatabase: { name: krikbuzz-db, property: connectionString }
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: krikbuzz-redis, property: connectionString }
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TRUST_PROXY
+        value: '1'
+      # The free database is small, and the demo match never stops.
+      - key: BALL_RETENTION_DAYS
+        value: '3'
+      # Asked for when the blueprint is created.
+      - key: CORS_ORIGINS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
