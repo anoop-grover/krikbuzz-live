@@ -2,13 +2,14 @@ import '@fontsource-variable/archivo/wdth.css';
 import type { Metadata, Viewport } from 'next';
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
+import { ServiceWorker } from '@/components/service-worker';
 import { SiteHeader } from '@/components/site-header';
 import { Providers } from './providers';
 import './globals.css';
 
 export const metadata: Metadata = {
   title: { default: 'Krikbuzz Live', template: '%s | Krikbuzz Live' },
-  description: 'Live cricket scores and ball-by-ball commentary.',
+  description: 'Live cricket scores, predictions and fan chat.',
 };
 
 export const viewport: Viewport = { themeColor: '#0b1524', colorScheme: 'dark' };
@@ -22,6 +23,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en">
       <body className="flex min-h-dvh flex-col font-sans antialiased">
         <Providers apiUrl={apiUrl}>
+          <ServiceWorker />
           <SiteHeader />
           {children}
         </Providers>

@@ -29,6 +29,9 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
 
   const { status, code, message, details } = known;
   if (status === 401) res.set('WWW-Authenticate', 'Bearer');
+  if (code === 'RATE_LIMITED') {
+    res.set('Retry-After', String((details as { retryAfterSeconds: number }).retryAfterSeconds));
+  }
   const body: ErrorResponse = {
     error: { code, message, ...(details !== undefined && { details }) },
   };

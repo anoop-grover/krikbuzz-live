@@ -1,13 +1,15 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { seedDemoMatch } from '../../../prisma/demo-match.js';
+import { seedDemoMatch } from '../src/modules/matches/demo-match.js';
 import { MatchEngine } from '../src/services/match-engine.js';
 import { Simulator } from '../src/services/simulator.js';
+import { deleteOldInnings } from '../src/services/retention.js';
+import { createSimulatorLease } from '../src/services/simulator-lease.js';
 import { createTestContext } from './helpers/context.js';
 import { seededRandom } from './helpers/random.js';
 import { resetDatabase } from './helpers/test-database.js';
 
 const { prisma, hub, logger, matches } = createTestContext();
-const engineWith = (seed: number) => new MatchEngine(prisma, hub, seededRandom(seed));
+const engineWith = (seed: number) => new MatchEngine(prisma, hub, undefined, seededRandom(seed));
 
 beforeEach(async () => {
   await resetDatabase(prisma);
@@ -77,10 +79,11 @@ describe('MatchEngine', () => {
 });
 
 describe('Simulator', () => {
+  const lease = (processId: string) => createSimulatorLease(prisma, 'demo', processId);
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   it('keeps a steady pace, then stops cleanly', async () => {
-    const simulator = new Simulator(engineWith(5), 'demo', 100, logger);
+    const simulator = new Simulator(engineWith(5), lease('a'), 'demo', 100, logger);
     simulator.start();
     await wait(2_050);
     await simulator.stop();
@@ -99,11 +102,45 @@ describe('Simulator', () => {
         calls += 1;
         return calls <= 2 ? Promise.reject(new Error('database down')) : engine.bowl(id);
       },
-    } as unknown as MatchEngine;
-    const simulator = new Simulator(flaky, 'demo', 50, logger);
+    };
+    const simulator = new Simulator(flaky, lease('a'), 'demo', 50, logger);
     simulator.start();
     await wait(800);
     await simulator.stop();
     expect(await prisma.ball.count()).toBeGreaterThan(3);
   });
+
+  it('lets one process bowl at a time, and another take over when it stops', async () => {
+    const first = new Simulator(engineWith(7), lease('a'), 'demo', 100, logger);
+    const second = new Simulator(engineWith(8), lease('b'), 'demo', 100, logger);
+    first.start();
+    await wait(300);
+    second.start();
+    await wait(1_500);
+    // Two at once would have bowled about twice as many.
+    const { lastSeq } = await prisma.match.findUniqueOrThrow({ where: { id: 'demo' } });
+    expect(lastSeq).toBeLessThanOrEqual(20);
+
+    await first.stop();
+    await wait(1_500);
+    await second.stop();
+    const after = await prisma.match.findUniqueOrThrow({ where: { id: 'demo' } });
+    expect(after.lastSeq).toBeGreaterThan(lastSeq + 2);
+    expect(after.simulatorId).toBeNull();
+  });
+});
+
+describe('retention', () => {
+  it('deletes only finished innings that are old enough', async () => {
+    const engine = engineWith(9);
+    let last = await engine.bowl('demo');
+    while (last.score.innings.number < 3) last = await engine.bowl('demo');
+    expect(await deleteOldInnings(prisma, 7)).toBe(0);
+    await prisma.innings.update({
+      where: { matchId_number: { matchId: 'demo', number: 1 } },
+      data: { endedAt: new Date(Date.now() - 8 * 24 * 60 * 60_000) },
+    });
+    expect(await deleteOldInnings(prisma, 7)).toBe(1);
+    expect(await matches.getScore('demo')).toEqual(last.score);
+  }, 30_000);
 });

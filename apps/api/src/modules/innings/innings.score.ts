@@ -8,7 +8,7 @@ import {
   type ScoreSnapshot,
   type TeamSummary,
 } from '@krikbuzz/shared';
-import { isFreeHit, nextBatters, totalsOf, type Delivery } from './innings.rules.js';
+import { isFreeHit, nextBatters, nextOver, totalsOf, type Delivery } from './innings.rules.js';
 
 export interface ScoreInput {
   matchId: string;
@@ -48,6 +48,26 @@ function bowlerLine(player: PlayerRef, balls: readonly Delivery[]): BowlerLine {
     // Nor is a run out credited to them.
     wickets: bowled.filter((ball) => ball.isWicket && ball.wicketType !== 'RUN_OUT').length,
   };
+}
+
+type Card = Pick<ScoreInput, 'batters' | 'bowlers' | 'balls'>;
+
+/** Everyone who has batted, best score first. Equal scores go to whoever faced fewer balls. */
+export function battingCard({ batters, balls }: Card): BatterLine[] {
+  const seen = new Set(balls.flatMap((ball) => [ball.strikerId, ball.nonStrikerId]));
+  return batters
+    .filter((player) => seen.has(player.id))
+    .map((player) => batterLine(player, balls))
+    .sort((a, b) => b.runs - a.runs || a.balls - b.balls);
+}
+
+/** Everyone who has bowled, best figures first: most wickets, then fewest runs. */
+export function bowlingCard({ bowlers, balls }: Card): BowlerLine[] {
+  const seen = new Set(balls.map((ball) => ball.bowlerId));
+  return bowlers
+    .filter((player) => seen.has(player.id))
+    .map((player) => bowlerLine(player, balls))
+    .sort((a, b) => b.wickets - a.wickets || a.runs - b.runs);
 }
 
 function resultOf(input: ScoreInput, runs: number, wickets: number): string | null {
@@ -103,5 +123,13 @@ export function buildScore(input: ScoreInput): ScoreSnapshot {
     bowler: bowler ? bowlerLine(bowler, balls) : null,
     freeHit: isFreeHit(balls),
     result: resultOf(input, totals.runs, totals.wickets),
+    nextOver: nextOver(
+      {
+        number: input.innings.number,
+        isOver: input.innings.status === 'COMPLETED',
+        oversPerInnings: input.oversPerInnings,
+      },
+      balls,
+    ),
   };
 }

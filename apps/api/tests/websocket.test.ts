@@ -3,15 +3,15 @@ import type { AddressInfo } from 'node:net';
 import type { BallEvent, ScoreSnapshot, ServerMessage } from '@krikbuzz/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { seedDemoMatch } from '../../../prisma/demo-match.js';
+import { seedDemoMatch } from '../src/modules/matches/demo-match.js';
 import { attachWebSockets } from '../src/websocket/server.js';
-import { createTestContext, testEnv } from './helpers/context.js';
+import { createTestContext } from './helpers/context.js';
 import { resetDatabase } from './helpers/test-database.js';
 
 const ctx = createTestContext();
 const { prisma, engine } = ctx;
 const server = createServer(ctx.app);
-const closeWebSockets = attachWebSockets(server, { ...ctx, env: testEnv });
+const closeWebSockets = attachWebSockets(server, ctx);
 let base: string;
 
 class Client {
@@ -81,8 +81,8 @@ describe('live balls', () => {
     const client = await new Client('matchId=demo&since=0').untilReady();
     const { ball, score } = await bowl(1);
     await vi.waitFor(() => expect(client.scores.at(-1)?.seq).toBe(1));
-    expect(client.messages.at(-2)).toEqual(ball);
-    expect(client.messages.at(-1)).toEqual(score);
+    const at = client.messages.findIndex((message) => message.type === 'ball');
+    expect(client.messages.slice(at, at + 2)).toEqual([ball, score]);
     expect(ball).toMatchObject({ type: 'ball', seq: 1 });
   });
 

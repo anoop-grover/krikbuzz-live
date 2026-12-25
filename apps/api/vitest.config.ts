@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config';
 
 const envFile = fileURLToPath(new URL('../../.env', import.meta.url));
 if (existsSync(envFile)) process.loadEnvFile(envFile);
+process.env.TEST_REDIS_URL ||= '';
 
 export default defineConfig({
   test: {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { seedDemoMatch } from '../../../prisma/demo-match.js';
+import { seedDemoMatch } from '../src/modules/matches/demo-match.js';
 import type { Prisma } from '../src/generated/prisma/client.js';
 import { connectTestDatabase, resetDatabase } from './helpers/test-database.js';
 

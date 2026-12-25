@@ -1,5 +1,7 @@
 # Phase 2 report: live engine, WebSockets and match centre
 
+> Written when this phase was finished. Later phases have since filled in what it lists as missing.
+
 ## Delivered
 
 - **Simulator.** Bowls a ball in the `demo` match every 2.5 seconds, for as long as the API runs. It

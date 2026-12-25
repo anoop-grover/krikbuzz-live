@@ -14,12 +14,19 @@ The feed is public and one-way: the server ignores anything a client sends.
 
 Each message is one JSON object with a `type`.
 
-| Type        | When                                 | Content                                                |
-| ----------- | ------------------------------------ | ------------------------------------------------------ |
-| `ball`      | Replay, then every new ball          | See [the ball format](API.md)                          |
-| `ready`     | Once, when the replay is complete    | `matchId`, `seq` of the last ball sent                 |
-| `score`     | After `ready`, then after every ball | Full score after ball `seq`                            |
-| `heartbeat` | Every 15 seconds                     | Nothing. Lets a browser notice a connection that died. |
+| Type          | When                                 | Content                                                |
+| ------------- | ------------------------------------ | ------------------------------------------------------ |
+| `ball`        | Replay, then every new ball          | See [the ball format](API.md)                          |
+| `ready`       | Once, when the replay is complete    | `matchId`, `seq` of the last ball sent                 |
+| `score`       | After `ready`, then after every ball | Full score after ball `seq`                            |
+| `heartbeat`   | Every 15 seconds                     | Nothing. Lets a browser notice a connection that died. |
+| `commentary`  | Soon after a ball                    | `seq` of the ball and its `text`                       |
+| `over`        | When an over ends                    | `innings`, `over`, `runs`                              |
+| `leaderboard` | When predictions were scored         | `leaderboard`, as in the REST API                      |
+| `chat`        | For each new message                 | `message`                                              |
+| `highlights`  | When an innings ends                 | `highlights`, as in the REST API                       |
+
+The last five are not replayed. After a reconnect, load what you need of them from the REST API.
 
 Balls arrive in `seq` order with no gaps and no repeats. A score never goes back to an older `seq`.
 
@@ -45,11 +52,13 @@ Balls arrive in `seq` order with no gaps and no repeats. A score never goes back
   "nonStriker": { "id": "...", "name": "...", "runs": 14, "balls": 9, "fours": 1, "sixes": 1 },
   "bowler": { "id": "...", "name": "...", "overs": "0.3", "runs": 6, "wickets": 0 },
   "freeHit": false,
-  "result": null
+  "result": null,
+  "nextOver": { "innings": 2, "over": 6, "ballsLeft": 3 }
 }
 ```
 
 `chase` is null in odd-numbered innings. `result` is set when a chase ends.
+`nextOver` is the next over to start, with the legal balls left before it does.
 
 ## Refused connections
 
@@ -75,3 +84,6 @@ A simple "read the database, then subscribe" loses any ball bowled in between. E
 If a live ball ever skips a number, the connection goes back to step 2 and fills the gap.
 
 A client that reads too slowly (over 1 MB waiting) is disconnected. It catches up when it returns.
+
+With several servers, a ball bowled on one reaches the others through Redis. The rule is the same: a
+live ball is sent only if it is exactly the next number.

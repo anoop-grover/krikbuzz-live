@@ -1,5 +1,5 @@
-import type { PrismaClient } from '../apps/api/src/generated/prisma/client.js';
-import type { PlayerRole } from '../apps/api/src/generated/prisma/enums.js';
+import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { PlayerRole } from '../../generated/prisma/enums.js';
 
 export const DEMO_MATCH_ID = 'demo';
 

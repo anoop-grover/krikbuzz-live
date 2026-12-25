@@ -1,6 +1,7 @@
 import {
   HEARTBEAT_INTERVAL_MS,
   type BallEvent,
+  type MatchEvent,
   type ScoreSnapshot,
   type ServerMessage,
 } from '@krikbuzz/shared';
@@ -11,6 +12,8 @@ export interface LiveMatchHandlers {
   /** Balls not seen before, in order. A replay arrives as one batch. */
   onBalls: (balls: BallEvent[]) => void;
   onScore: (score: ScoreSnapshot) => void;
+  /** Commentary, chat and so on. Events sent while disconnected are not repeated. */
+  onEvent: (event: MatchEvent) => void;
   onStatus: (status: ConnectionStatus) => void;
   /** Away so long that loading the match again beats replaying every missed ball. */
   onStale: () => void;
@@ -28,7 +31,7 @@ export class LiveMatch {
   #replayed: BallEvent[] = [];
   #attempts = 0;
   /** When the server last spoke. Decides whether replaying is still worthwhile. */
-  #lastMessageAt = Date.now();
+  #lastMessageAt: number;
   /** Restarts with each connection, so a new one gets its full time to answer. */
   #quietSince = Date.now();
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -40,8 +43,11 @@ export class LiveMatch {
     private readonly matchId: string,
     since: number,
     private readonly handlers: LiveMatchHandlers,
+    /** When `since` was true. Earlier than now if the match was loaded from this device. */
+    loadedAt: number = Date.now(),
   ) {
     this.#cursor = since;
+    this.#lastMessageAt = loadedAt;
     window.addEventListener('online', this.#onOnline);
     window.addEventListener('offline', this.#onOffline);
     this.#watchdog = setInterval(() => {
@@ -74,6 +80,8 @@ export class LiveMatch {
   #connect(): void {
     if (this.#closed) return;
     clearTimeout(this.#retryTimer);
+    // The `online` event starts the next attempt.
+    if (!navigator.onLine) return this.#onOffline();
     if (Date.now() - this.#lastMessageAt > STALE_AFTER_MS) {
       this.handlers.onStale();
       // Reloading may fail too, so keep asking until the owner replaces this instance.
@@ -110,6 +118,8 @@ export class LiveMatch {
         return this.handlers.onStatus('live');
       case 'heartbeat':
         return;
+      default:
+        return this.handlers.onEvent(message);
     }
   }
 

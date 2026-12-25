@@ -122,3 +122,24 @@ export function nextBowler(
   if (!pick) throw new Error('No bowler is available for the next over');
   return pick.id;
 }
+
+/** The first over that has not started, given the innings so far. */
+export function nextOver(
+  innings: { number: number; isOver: boolean; oversPerInnings: number },
+  balls: readonly Delivery[],
+): { innings: number; over: number; ballsLeft: number } {
+  const inNextInnings = { innings: innings.number + 1, over: 1 };
+  if (innings.isOver) return { ...inNextInnings, ballsLeft: 0 };
+
+  const { legalBalls } = totalsOf(balls);
+  const last = balls.at(-1);
+  const isBetweenOvers = !last || (last.isLegal && legalBalls % 6 === 0);
+  if (isBetweenOvers) {
+    return { innings: innings.number, over: legalBalls / 6 + 1, ballsLeft: 0 };
+  }
+  const current = Math.floor(legalBalls / 6) + 1;
+  const ballsLeft = 6 - (legalBalls % 6);
+  return current === innings.oversPerInnings
+    ? { ...inNextInnings, ballsLeft }
+    : { innings: innings.number, over: current + 1, ballsLeft };
+}

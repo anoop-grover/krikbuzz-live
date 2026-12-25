@@ -73,18 +73,19 @@ model Role {
 }
 
 model User {
-  id            String         @id @default(uuid(7))
+  id                String             @id @default(uuid(7))
   /// Always stored trimmed and lower-cased.
-  email         String         @unique
-  name          String
-  passwordHash  String         @map("password_hash")
-  roleName      RoleName       @default(FAN) @map("role")
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
-  role          Role           @relation(fields: [roleName], references: [name], onDelete: Restrict)
-  predictions   Prediction[]
-  chatMessages  ChatMessage[]
-  notifications Notification[]
+  email             String             @unique
+  name              String
+  passwordHash      String             @map("password_hash")
+  roleName          RoleName           @default(FAN) @map("role")
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  role              Role               @relation(fields: [roleName], references: [name], onDelete: Restrict)
+  predictions       Prediction[]
+  chatMessages      ChatMessage[]
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
 
   @@index([roleName])
   @@map("users")
@@ -124,25 +125,29 @@ model Player {
 }
 
 model Match {
-  id              String         @id @default(uuid(7))
-  title           String
-  venue           String
-  status          MatchStatus    @default(SCHEDULED)
-  oversPerInnings Int            @map("overs_per_innings")
+  id                String             @id @default(uuid(7))
+  title             String
+  venue             String
+  status            MatchStatus        @default(SCHEDULED)
+  oversPerInnings   Int                @map("overs_per_innings")
   /// Highest ball seq handed out. Increment it in the same transaction that inserts the ball.
-  lastSeq         Int            @default(0) @map("last_seq")
-  homeTeamId      String         @map("home_team_id")
-  awayTeamId      String         @map("away_team_id")
-  startsAt        DateTime       @map("starts_at") @db.Timestamptz(3)
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
-  homeTeam        Team           @relation("HomeTeam", fields: [homeTeamId], references: [id], onDelete: Restrict)
-  awayTeam        Team           @relation("AwayTeam", fields: [awayTeamId], references: [id], onDelete: Restrict)
-  innings         Innings[]
-  balls           Ball[]
-  predictions     Prediction[]
-  chatMessages    ChatMessage[]
-  notifications   Notification[]
+  lastSeq           Int                @default(0) @map("last_seq")
+  /// The API process that currently bowls this match, and until when it may.
+  simulatorId       String?            @map("simulator_id")
+  simulatorUntil    DateTime?          @map("simulator_until") @db.Timestamptz(3)
+  homeTeamId        String             @map("home_team_id")
+  awayTeamId        String             @map("away_team_id")
+  startsAt          DateTime           @map("starts_at") @db.Timestamptz(3)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  homeTeam          Team               @relation("HomeTeam", fields: [homeTeamId], references: [id], onDelete: Restrict)
+  awayTeam          Team               @relation("AwayTeam", fields: [awayTeamId], references: [id], onDelete: Restrict)
+  innings           Innings[]
+  balls             Ball[]
+  predictions       Prediction[]
+  chatMessages      ChatMessage[]
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
 
   @@index([status, startsAt])
   @@index([homeTeamId])
@@ -151,25 +156,26 @@ model Match {
 }
 
 model Innings {
-  id            String        @id @default(uuid(7))
-  matchId       String        @map("match_id")
+  id            String             @id @default(uuid(7))
+  matchId       String             @map("match_id")
   /// 1, 2, 3... The demo match never ends, so this is not limited to 2.
   number        Int
-  battingTeamId String        @map("batting_team_id")
-  bowlingTeamId String        @map("bowling_team_id")
-  status        InningsStatus @default(NOT_STARTED)
-  runs          Int           @default(0)
-  wickets       Int           @default(0)
-  legalBalls    Int           @default(0) @map("legal_balls")
-  extras        Int           @default(0)
-  startedAt     DateTime?     @map("started_at") @db.Timestamptz(3)
-  endedAt       DateTime?     @map("ended_at") @db.Timestamptz(3)
-  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  match         Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
-  battingTeam   Team          @relation("BattingTeam", fields: [battingTeamId], references: [id], onDelete: Restrict)
-  bowlingTeam   Team          @relation("BowlingTeam", fields: [bowlingTeamId], references: [id], onDelete: Restrict)
+  battingTeamId String             @map("batting_team_id")
+  bowlingTeamId String             @map("bowling_team_id")
+  status        InningsStatus      @default(NOT_STARTED)
+  runs          Int                @default(0)
+  wickets       Int                @default(0)
+  legalBalls    Int                @default(0) @map("legal_balls")
+  extras        Int                @default(0)
+  startedAt     DateTime?          @map("started_at") @db.Timestamptz(3)
+  endedAt       DateTime?          @map("ended_at") @db.Timestamptz(3)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  match         Match              @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  battingTeam   Team               @relation("BattingTeam", fields: [battingTeamId], references: [id], onDelete: Restrict)
+  bowlingTeam   Team               @relation("BowlingTeam", fields: [bowlingTeamId], references: [id], onDelete: Restrict)
   balls         Ball[]
+  highlights    InningsHighlights?
 
   @@unique([matchId, number])
   /// Target of the composite foreign key on Ball.
@@ -177,6 +183,17 @@ model Innings {
   @@index([battingTeamId])
   @@index([bowlingTeamId])
   @@map("innings")
+}
+
+/// Three highlights, written when an innings ends.
+model InningsHighlights {
+  inningsId  String           @id @map("innings_id")
+  highlights String[]
+  source     CommentarySource
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  innings    Innings          @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+
+  @@map("innings_highlights")
 }
 
 model Ball {
@@ -295,4 +312,20 @@ model Notification {
   @@index([userId, createdAt])
   @@index([matchId])
   @@map("notifications")
+}
+
+/// A browser that asked for wicket alerts.
+model PushSubscription {
+  endpoint  String   @id
+  userId    String   @map("user_id")
+  matchId   String   @map("match_id")
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@index([matchId])
+  @@index([userId])
+  @@map("push_subscriptions")
 }

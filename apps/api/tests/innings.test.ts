@@ -278,6 +278,7 @@ describe('describeBall', () => {
     isLegal: true,
     wicket: null,
     timestamp: '',
+    commentary: null,
   };
   it('states only what happened', () => {
     expect(describeBall(event)).toBe('Bela to Asha: no run.');

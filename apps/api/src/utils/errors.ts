@@ -21,6 +21,7 @@ export const forbidden = () =>
 
 export const notFound = (what: string) => new AppError(404, 'NOT_FOUND', `${what} not found.`);
 
-/** For routes whose contract is fixed now but whose behaviour ships in a later phase. */
-export const notImplemented = (feature: string, phase: number) =>
-  new AppError(501, 'NOT_IMPLEMENTED', `${feature} is not available yet.`, { phase });
+export const rateLimited = (message: string, retryAfterMs: number) =>
+  new AppError(429, 'RATE_LIMITED', message, {
+    retryAfterSeconds: Math.max(1, Math.ceil(retryAfterMs / 1000)),
+  });

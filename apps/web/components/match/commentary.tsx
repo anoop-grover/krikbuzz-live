@@ -1,19 +1,23 @@
 'use client';
 
 import { describeBall, type BallEvent } from '@krikbuzz/shared';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { Fragment, memo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Message } from '@/components/ui/message';
 import { useApi } from '@/hooks/use-api';
+import { matchKeys } from '@/hooks/use-live-match';
 import { canLoadEarlier, useMatchStore } from '@/store/match-store';
 import { ballLabel } from '@/utils/ball';
 import { BallBead } from './ball-bead';
+import { InningsHighlights } from './innings-highlights';
 
 const EARLIER_PAGE = 60;
 
 const CommentaryLine = memo(function CommentaryLine({ ball }: { ball: BallEvent }) {
+  // The AI writes a moment after the ball. Until then, a plain sentence says what happened.
+  const written = useMatchStore((state) => state.commentary[ball.seq]) ?? ball.commentary;
   return (
     <motion.li
       data-seq={ball.seq}
@@ -25,7 +29,9 @@ const CommentaryLine = memo(function CommentaryLine({ ball }: { ball: BallEvent 
       <span aria-hidden>
         <BallBead ball={ball} />
       </span>
-      <span className={ball.wicket ? 'font-semibold' : undefined}>{describeBall(ball)}</span>
+      <span className={ball.wicket ? 'font-semibold' : undefined}>
+        {written ?? describeBall(ball)}
+      </span>
     </motion.li>
   );
 });
@@ -35,6 +41,10 @@ export function Commentary({ matchId }: { matchId: string }) {
   const balls = useMatchStore((state) => state.balls);
   const hasEarlier = useMatchStore(canLoadEarlier);
   const addEarlierBalls = useMatchStore((state) => state.addEarlierBalls);
+  const highlights = useQuery({
+    queryKey: matchKeys.highlights(matchId),
+    queryFn: ({ signal }) => api.highlights(matchId, signal),
+  });
   const earlier = useMutation({
     mutationFn: async () => {
       const before = useMatchStore.getState().balls[0]?.seq ?? 1;
@@ -55,12 +65,19 @@ export function Commentary({ matchId }: { matchId: string }) {
         <ol data-testid="commentary" className="mt-3">
           {balls.toReversed().map((ball, index, newestFirst) => {
             const newer = newestFirst[index - 1];
-            const startsInnings = newer && newer.innings !== ball.innings;
+            const isNewestOfInnings = newer?.innings !== ball.innings;
+            const finished =
+              isNewestOfInnings && highlights.data?.find(({ innings }) => innings === ball.innings);
             return (
               <Fragment key={ball.seq}>
-                {startsInnings && (
+                {newer && isNewestOfInnings && (
                   <li className="border-b border-rail pt-7 pb-2 text-lg font-bold">
                     Innings {ball.innings}
+                  </li>
+                )}
+                {finished && (
+                  <li className="py-3">
+                    <InningsHighlights innings={finished} />
                   </li>
                 )}
                 <CommentaryLine ball={ball} />

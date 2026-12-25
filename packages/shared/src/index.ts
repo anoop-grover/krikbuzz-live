@@ -59,7 +59,7 @@ export interface PlayerRef {
   name: string;
 }
 
-/** Used by both REST and, from Phase 2, the WebSocket feed. */
+/** Used by both REST and the WebSocket feed. */
 export interface BallEvent {
   type: 'ball';
   id: string;
@@ -80,6 +80,8 @@ export interface BallEvent {
   isLegal: boolean;
   wicket: { type: WicketType; player: PlayerRef } | null;
   timestamp: string;
+  /** Null until it has been written. Live balls always start without one. */
+  commentary: string | null;
 }
 
 export interface BallsResponse {
@@ -108,7 +110,12 @@ export type ErrorCode =
   | 'MATCH_NOT_READY'
   | 'PAYLOAD_TOO_LARGE'
   | 'BAD_REQUEST'
-  | 'NOT_IMPLEMENTED'
+  | 'OVER_LOCKED'
+  | 'OVER_NOT_OPEN'
+  | 'ALREADY_PREDICTED'
+  | 'RATE_LIMITED'
+  | 'MESSAGE_BLOCKED'
+  | 'NOT_AVAILABLE'
   | 'INTERNAL_ERROR';
 
 export interface ErrorResponse {
@@ -166,6 +173,13 @@ export interface ScoreSnapshot {
   freeHit: boolean;
   /** For example "Mumbai Monsoons won by 4 wickets", once a chase has ended. */
   result: string | null;
+  /** The next over to start, and so the next one to predict. */
+  nextOver: {
+    innings: number;
+    over: number;
+    /** Legal balls before predictions close, or 0 when the very next ball closes them. */
+    ballsLeft: number;
+  };
 }
 
 export interface MatchDetailResponse {
@@ -175,9 +189,41 @@ export interface MatchDetailResponse {
   recentBalls: BallEvent[];
 }
 
+export interface PredictionView {
+  innings: number;
+  over: number;
+  bucket: PredictionBucket;
+  /** Null until the over has ended. */
+  result: { runs: number; bucket: PredictionBucket; points: number } | null;
+}
+
+export interface ChatMessageView {
+  id: string;
+  user: PlayerRef;
+  text: string;
+  createdAt: string;
+}
+
+export interface InningsHighlightsView {
+  innings: number;
+  /** For example "Mumbai Monsoons 131/4 (18.2 overs)". */
+  title: string;
+  /** Always three. */
+  highlights: string[];
+}
+
+/** Everything that is not a ball or a score. Not replayed: after a reconnect, ask the REST API. */
+export type MatchEvent =
+  | { type: 'commentary'; matchId: string; seq: number; text: string }
+  | { type: 'over'; matchId: string; innings: number; over: number; runs: number }
+  | { type: 'leaderboard'; matchId: string; leaderboard: LeaderboardEntry[] }
+  | { type: 'chat'; matchId: string; message: ChatMessageView }
+  | { type: 'highlights'; matchId: string; highlights: InningsHighlightsView };
+
 export type ServerMessage =
   | BallEvent
   | ScoreSnapshot
+  | MatchEvent
   /** Every stored ball up to `seq` has been sent; what follows is live. */
   | { type: 'ready'; matchId: string; seq: number }
   | { type: 'heartbeat' };
@@ -215,8 +261,25 @@ export function describeBall(ball: BallEvent): string {
   if (runsOffBat === 4) parts.push('four');
   else if (runsOffBat === 6) parts.push('six');
   else if (runsOffBat > 0) parts.push(count(runsOffBat, 'run'));
-  if (wicket) parts.push(`${wicket.player.name} is out, ${WICKET_TEXT[wicket.type]}`);
+  if (wicket) {
+    const who = wicket.player.id === ball.striker.id ? 'out' : `${wicket.player.name} is out`;
+    parts.push(`${who}, ${WICKET_TEXT[wicket.type]}`);
+  }
   if (parts.length === 0) parts.push('no run');
 
   return `${ball.bowler.name} to ${ball.striker.name}: ${parts.join(', ')}.`;
 }
+
+export const bucketOf = (runs: number): PredictionBucket =>
+  runs <= 5 ? '0-5' : runs <= 10 ? '6-10' : '11+';
+
+/** 10 for the right bucket, 3 for the one next to it, otherwise 0. */
+export function pointsFor(predicted: PredictionBucket, actual: PredictionBucket): number {
+  const distance = Math.abs(
+    PREDICTION_BUCKETS.indexOf(predicted) - PREDICTION_BUCKETS.indexOf(actual),
+  );
+  return distance === 0 ? 10 : distance === 1 ? 3 : 0;
+}
+
+export const CHAT_MAX_LENGTH = 500;
+export const QUESTION_MAX_LENGTH = 300;

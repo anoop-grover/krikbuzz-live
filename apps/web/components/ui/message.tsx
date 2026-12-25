@@ -6,15 +6,19 @@ export function Message({
   children,
   action,
   isError = false,
+  isWholePage = false,
 }: {
   title: string;
   children?: ReactNode;
   action?: ReactNode;
   isError?: boolean;
+  /** Nothing else is on the page, so the title is its main heading. */
+  isWholePage?: boolean;
 }) {
+  const Title = isWholePage ? 'h1' : 'p';
   return (
     <div role={isError ? 'alert' : undefined} className="py-8">
-      <p className="text-lg font-semibold">{title}</p>
+      <Title className="text-lg font-semibold">{title}</Title>
       {children && <p className="mt-1 max-w-prose text-pretty text-dim">{children}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>

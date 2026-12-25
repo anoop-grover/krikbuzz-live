@@ -1,10 +1,14 @@
 import type {
   AuthResponse,
   BallsResponse,
+  ChatMessageView,
   ErrorResponse,
+  InningsHighlightsView,
   LeaderboardEntry,
   MatchDetailResponse,
   MatchSummary,
+  PredictionBucket,
+  PredictionView,
   PublicUser,
 } from '@krikbuzz/shared';
 
@@ -33,15 +37,20 @@ function toApiError(status: number, body: Partial<ErrorResponse> | null): ApiErr
   return new ApiError(status, error.message, fields);
 }
 
-export function createApi(baseUrl: string) {
-  async function request<T>(
-    path: string,
-    options: { body?: unknown; token?: string; signal?: AbortSignal | undefined } = {},
-  ): Promise<T> {
+interface RequestOptions {
+  method?: 'POST' | 'DELETE';
+  body?: unknown;
+  token?: string;
+  signal?: AbortSignal | undefined;
+}
+
+/** `onSessionEnd` runs when the API no longer accepts the token it was sent. */
+export function createApi(baseUrl: string, onSessionEnd: () => void) {
+  async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     let response: Response;
     try {
       response = await fetch(`${baseUrl}/api${path}`, {
-        method: options.body === undefined ? 'GET' : 'POST',
+        method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
         headers: {
           ...(options.body !== undefined && { 'Content-Type': 'application/json' }),
           ...(options.token && { Authorization: `Bearer ${options.token}` }),
@@ -54,6 +63,7 @@ export function createApi(baseUrl: string) {
       throw new ApiError(0, 'The server could not be reached. Check your connection.');
     }
     const body: unknown = await response.json().catch(() => null);
+    if (response.status === 401 && options.token) onSessionEnd();
     if (!response.ok) throw toApiError(response.status, body as Partial<ErrorResponse> | null);
     return body as T;
   }
@@ -78,6 +88,40 @@ export function createApi(baseUrl: string) {
       request<{ leaderboard: LeaderboardEntry[] }>(`${match(id)}/leaderboard`, { signal }).then(
         ({ leaderboard }) => leaderboard,
       ),
+    highlights: (id: string, signal?: AbortSignal) =>
+      request<{ highlights: InningsHighlightsView[] }>(`${match(id)}/highlights`, { signal }).then(
+        ({ highlights }) => highlights,
+      ),
+    myPredictions: (id: string, token: string, signal?: AbortSignal) =>
+      request<{ predictions: PredictionView[] }>(`${match(id)}/predictions/me`, {
+        token,
+        signal,
+      }).then(({ predictions }) => predictions),
+    predict: (
+      id: string,
+      token: string,
+      body: { innings: number; over: number; bucket: PredictionBucket },
+    ) => request<{ prediction: PredictionView }>(`${match(id)}/predictions`, { token, body }),
+    chat: (id: string, signal?: AbortSignal) =>
+      request<{ messages: ChatMessageView[] }>(`${match(id)}/chat`, { signal }).then(
+        ({ messages }) => messages,
+      ),
+    sendChat: (id: string, token: string, text: string) =>
+      request<{ message: ChatMessageView }>(`${match(id)}/chat`, { token, body: { text } }).then(
+        ({ message }) => message,
+      ),
+    ask: (id: string, question: string) =>
+      request<{ answer: string }>(`${match(id)}/ask`, { body: { question } }).then(
+        ({ answer }) => answer,
+      ),
+    pushKey: (signal?: AbortSignal) =>
+      request<{ publicKey: string | null }>('/push/key', { signal }).then(
+        ({ publicKey }) => publicKey,
+      ),
+    subscribePush: (id: string, token: string, subscription: PushSubscriptionJSON) =>
+      request<null>(`${match(id)}/push`, { token, body: subscription }),
+    unsubscribePush: (id: string, token: string, endpoint: string) =>
+      request<null>(`${match(id)}/push`, { method: 'DELETE', token, body: { endpoint } }),
   };
 }
 

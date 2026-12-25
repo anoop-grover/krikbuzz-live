@@ -45,6 +45,8 @@ export class MatchConnection {
   }
 
   #onUpdate(update: LiveUpdate): void {
+    if (update.kind === 'event') return this.#send(update.json);
+
     this.#newestSeen = Math.max(this.#newestSeen, update.seq);
     if (!this.#live) return;
 
@@ -90,9 +92,12 @@ export class MatchConnection {
     }
     // The published score saves a query, but only if it is the score after the last ball sent.
     const published = this.deps.hub.latestScore(this.matchId);
-    const score =
-      published?.seq === this.#cursor ? published : await this.deps.loadScore(this.matchId);
-    this.#sendScore(score.seq, JSON.stringify(score));
+    if (published?.seq === this.#cursor) {
+      this.#sendScore(published.seq, published.json);
+    } else {
+      const score = await this.deps.loadScore(this.matchId);
+      this.#sendScore(score.seq, JSON.stringify(score));
+    }
   }
 
   /** Never repeats a score or goes back to an older one. */

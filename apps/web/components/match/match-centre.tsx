@@ -15,16 +15,19 @@ import { Message } from '@/components/ui/message';
 import { useLiveMatch } from '@/hooks/use-live-match';
 import { ApiError } from '@/services/api';
 import { useMatchStore } from '@/store/match-store';
+import { Ask } from './ask';
+import { Chat } from './chat';
 import { Commentary } from './commentary';
 import { Leaderboard } from './leaderboard';
+import { Predict } from './predict';
 import { Scoreboard } from './scoreboard';
 
 type Section = 'live' | 'leaderboard' | 'predict' | 'chat' | 'ask';
 
 const SECTIONS: { id: Section; label: string; icon: LucideIcon }[] = [
   { id: 'live', label: 'Live', icon: Radio },
-  { id: 'leaderboard', label: 'Leaders', icon: ListOrdered },
   { id: 'predict', label: 'Predict', icon: Target },
+  { id: 'leaderboard', label: 'Leaders', icon: ListOrdered },
   { id: 'chat', label: 'Chat', icon: MessageCircle },
   { id: 'ask', label: 'Ask', icon: MessageCircleQuestionMark },
 ];
@@ -34,35 +37,21 @@ function SidePanel({ section, matchId }: { section: Exclude<Section, 'live'>; ma
     case 'leaderboard':
       return <Leaderboard matchId={matchId} />;
     case 'predict':
-      return (
-        <Message title="Predictions are not open yet">
-          Soon you will be able to guess how many runs the next over brings and earn points for
-          getting it right.
-        </Message>
-      );
+      return <Predict matchId={matchId} />;
     case 'chat':
-      return (
-        <Message title="Fan chat is not open yet">
-          Soon you will be able to talk about the match here with everyone else watching.
-        </Message>
-      );
+      return <Chat matchId={matchId} />;
     case 'ask':
-      return (
-        <Message title="Ask the Match is not open yet">
-          Soon you will be able to ask about the score, batters and bowlers, with answers taken from
-          this match.
-        </Message>
-      );
+      return <Ask matchId={matchId} />;
   }
 }
 
 /**
- * On a phone the bottom bar switches between all sections. On a wide screen the commentary stays
+ * On a phone the bottom bar switches between all sections, and the score shrinks to make room. On a wide screen the commentary stays
  * put, and the other sections share the panel next to it.
  */
-function MatchSections({ matchId }: { matchId: string }) {
+function MatchView({ matchId, venue }: { matchId: string; venue: string }) {
   const [section, setSection] = useState<Section>('live');
-  const panel = section === 'live' ? 'leaderboard' : section;
+  const panel = section === 'live' ? 'predict' : section;
 
   const tab = ({ id, label }: (typeof SECTIONS)[number]) => (
     <button
@@ -78,13 +67,14 @@ function MatchSections({ matchId }: { matchId: string }) {
 
   return (
     <>
+      <Scoreboard matchId={matchId} venue={venue} isCompactOnPhone={section !== 'live'} />
       <div className="mx-auto grid w-full max-w-6xl gap-x-16 px-4 pt-7 pb-28 sm:px-6 lg:grid-cols-[1.1fr_1fr] lg:pb-16">
-        <div className={section === 'live' ? '' : 'max-lg:hidden'}>
+        <div className={`min-w-0 ${section === 'live' ? '' : 'max-lg:hidden'}`}>
           <Commentary matchId={matchId} />
         </div>
         <section
           aria-label={SECTIONS.find(({ id }) => id === panel)?.label}
-          className={section === 'live' ? 'max-lg:hidden' : ''}
+          className={`min-w-0 ${section === 'live' ? 'max-lg:hidden' : ''}`}
         >
           <div className="border-b border-rail max-lg:hidden">
             <div className="-ml-3 flex">{SECTIONS.filter(({ id }) => id !== 'live').map(tab)}</div>
@@ -143,6 +133,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
         {isMissing ? (
           <Message
+            isWholePage
             title="This match does not exist"
             action={
               <Link href="/" className={buttonClass()}>
@@ -154,6 +145,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
           </Message>
         ) : (
           <Message
+            isWholePage
             isError
             title="The match could not be loaded"
             action={
@@ -174,10 +166,7 @@ export function MatchCentre({ matchId }: { matchId: string }) {
       {isPending || !isLoaded ? (
         <MatchSkeleton />
       ) : (
-        <>
-          <Scoreboard venue={data.match.venue} />
-          <MatchSections matchId={matchId} />
-        </>
+        <MatchView matchId={matchId} venue={data.detail.match.venue} />
       )}
     </main>
   );

@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { seedDemoMatch } from '../../../prisma/demo-match.js';
+import { seedDemoMatch } from '../src/modules/matches/demo-match.js';
 import { createAccount, createTestContext, testEnv } from './helpers/context.js';
 import { resetDatabase } from './helpers/test-database.js';
 
@@ -139,6 +139,28 @@ describe('GET /api/matches/:id/balls', () => {
     await prisma.ball.deleteMany();
   });
 
+  it('returns every ball when there is no limit, however many there are', async () => {
+    const innings = await prisma.innings.findFirstOrThrow({ where: { matchId: 'demo' } });
+    await prisma.ball.createMany({
+      data: Array.from({ length: 2345 }, (_, i) => ({
+        matchId: 'demo',
+        inningsId: innings.id,
+        seq: i + 1,
+        overNumber: 1,
+        ballNumber: 1,
+        strikerId: 'demo-team-blr-1',
+        nonStrikerId: 'demo-team-blr-2',
+        bowlerId: 'demo-team-mum-11',
+      })),
+    });
+    const response = await balls('?since=45').expect(200);
+    expect(response.headers['content-type']).toContain('application/json');
+    const seqs = response.body.balls.map((b: { seq: number }) => b.seq);
+    expect(seqs).toEqual(Array.from({ length: 2300 }, (_, i) => i + 46));
+    expect(response.body.hasMore).toBe(false);
+    await prisma.ball.deleteMany();
+  });
+
   it.each([
     '?since=-1',
     '?since=abc',
@@ -235,18 +257,6 @@ describe('protected match routes', () => {
   it('returns 404 for an unknown match', async () => {
     await post('/api/matches/unknown/predictions', prediction, fanToken).expect(404);
   });
-
-  it('says 501 for features that ship later, and stores nothing', async () => {
-    const predicted = await post('/api/matches/demo/predictions', { ...prediction }, fanToken);
-    const chatted = await post('/api/matches/demo/chat', { text: 'Hello' }, fanToken);
-    const asked = await post('/api/matches/demo/ask', { question: 'Who is winning?' });
-    for (const response of [predicted, chatted, asked]) {
-      expect(response.status).toBe(501);
-      expect(response.body.error).toMatchObject({ code: 'NOT_IMPLEMENTED', details: { phase: 3 } });
-    }
-    expect(await prisma.chatMessage.count()).toBe(0);
-    expect(await prisma.prediction.count({ where: { overNumber: 5 } })).toBe(0);
-  });
 });
 
 describe('POST /api/matches/:id/simulate', () => {
@@ -281,7 +291,8 @@ describe('POST /api/matches/:id/simulate', () => {
     const stored = await request(app)
       .get(`/api/matches/demo/balls?since=${seq - 1}`)
       .expect(200);
-    expect(stored.body.balls).toEqual([...one.body.balls, ...three.body.balls]);
+    const withoutText = (b: object) => ({ ...b, commentary: null });
+    expect(stored.body.balls.map(withoutText)).toEqual([...one.body.balls, ...three.body.balls]);
     await post('/api/matches/demo/simulate', { balls: 31 }, adminToken).expect(400);
   });
 

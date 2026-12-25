@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { useMatchStore } from '@/store/match-store';
 import { ConnectionStatus } from './connection-status';
 import { ThisOver } from './this-over';
+import { WicketAlerts } from './wicket-alerts';
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
@@ -42,25 +43,41 @@ function Batter({ batter, onStrike }: { batter: BatterLine; onStrike: boolean })
   );
 }
 
-export function Scoreboard({ venue }: { venue: string }) {
+export function Scoreboard({
+  matchId,
+  venue,
+  isCompactOnPhone,
+}: {
+  matchId: string;
+  venue: string;
+  isCompactOnPhone: boolean;
+}) {
   const status = useMatchStore((state) => state.status);
   const score = useMatchStore((state) => state.score);
   const balls = useMatchStore((state) => state.balls);
   if (!score) return null;
+  const detail = isCompactOnPhone ? 'max-lg:hidden' : '';
   const { innings, chase, striker, nonStriker, bowler } = score;
 
   return (
     <section aria-label="Scoreboard" className="border-b border-rail bg-stand">
-      <div className="mx-auto grid w-full max-w-6xl gap-x-16 gap-y-7 px-4 py-6 sm:px-6 lg:grid-cols-[1.1fr_1fr] lg:py-9">
+      <div
+        className={`mx-auto grid w-full max-w-6xl gap-x-16 gap-y-7 px-4 sm:px-6 lg:grid-cols-[1.1fr_1fr] lg:py-9 ${isCompactOnPhone ? 'py-3' : 'py-6'}`}
+      >
         <div>
-          <ConnectionStatus status={status} />
-          <h1 className="type-wide mt-4 text-2xl font-extrabold text-balance sm:text-3xl">
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-6">
+            <ConnectionStatus status={status} />
+            <WicketAlerts matchId={matchId} />
+          </div>
+          <h1
+            className={`type-wide font-extrabold text-balance lg:mt-2 lg:text-3xl ${isCompactOnPhone ? 'text-lg' : 'mt-2 text-2xl sm:text-3xl'}`}
+          >
             {innings.battingTeam.name}
           </h1>
           <div className="mt-1 flex flex-wrap items-end gap-x-5 gap-y-1">
             <p
               data-testid="score"
-              className="type-wide text-7xl leading-none font-extrabold tabular-nums sm:text-8xl"
+              className={`type-wide leading-none font-extrabold tabular-nums lg:text-8xl ${isCompactOnPhone ? 'text-4xl' : 'text-7xl sm:text-8xl'}`}
             >
               {/* A new key replays the animation, which draws the eye only when the score moves. */}
               <motion.span
@@ -72,15 +89,21 @@ export function Scoreboard({ venue }: { venue: string }) {
                 {innings.runs}/{innings.wickets}
               </motion.span>
             </p>
-            <p className="pb-1 text-xl font-semibold sm:text-2xl">
+            <p
+              className={`font-semibold lg:pb-1 lg:text-2xl ${isCompactOnPhone ? 'text-base' : 'pb-1 text-xl sm:text-2xl'}`}
+            >
               <span data-testid="overs" className="tabular-nums">
                 {innings.overs}
               </span>{' '}
               overs
             </p>
           </div>
-          <p className="mt-4 text-lg font-semibold">{situation(score)}</p>
-          <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-dim">
+          <p
+            className={`font-semibold lg:mt-4 lg:text-lg ${isCompactOnPhone ? 'mt-2' : 'mt-4 text-lg'}`}
+          >
+            {situation(score)}
+          </p>
+          <dl className={`mt-3 flex flex-wrap gap-x-8 gap-y-2 text-dim ${detail}`}>
             <div className="flex gap-2">
               <dt>Run rate</dt>
               <dd data-testid="run-rate" className="font-semibold text-chalk tabular-nums">
@@ -110,7 +133,7 @@ export function Scoreboard({ venue }: { venue: string }) {
           </dl>
         </div>
 
-        <div className="space-y-6">
+        <div className={`space-y-6 ${detail}`}>
           <ThisOver balls={balls} />
           {score.freeHit && innings.status !== 'COMPLETED' && (
             <p className="font-semibold text-six">Next ball is a free hit</p>
@@ -157,7 +180,7 @@ export function Scoreboard({ venue }: { venue: string }) {
           )}
         </div>
       </div>
-      <p className="mx-auto w-full max-w-6xl px-4 pb-4 text-sm text-dim sm:px-6">
+      <p className={`mx-auto w-full max-w-6xl px-4 pb-4 text-sm text-dim sm:px-6 ${detail}`}>
         Innings {innings.number} at {venue}
       </p>
     </section>

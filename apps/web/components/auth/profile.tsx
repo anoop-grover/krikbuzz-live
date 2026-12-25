@@ -2,12 +2,10 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useEffect } from 'react';
 import { Button, buttonClass } from '@/components/ui/button';
 import { Message } from '@/components/ui/message';
 import { useApi } from '@/hooks/use-api';
 import { useSession } from '@/hooks/use-session';
-import { ApiError } from '@/services/api';
 import { useAuthStore } from '@/store/auth-store';
 
 export function Profile() {
@@ -20,14 +18,10 @@ export function Profile() {
     enabled: token !== null,
   });
 
-  const sessionEnded = error instanceof ApiError && error.status === 401;
-  useEffect(() => {
-    if (sessionEnded) signOut();
-  }, [sessionEnded, signOut]);
-
   if (isKnown && !token) {
     return (
       <Message
+        isWholePage
         title="You are not logged in"
         action={
           <Link href="/login" className={buttonClass()}>
@@ -42,6 +36,7 @@ export function Profile() {
   if (error) {
     return (
       <Message
+        isWholePage
         isError
         title="Your profile could not be loaded"
         action={<Button onClick={() => void refetch()}>Try again</Button>}
@@ -50,7 +45,7 @@ export function Profile() {
       </Message>
     );
   }
-  if (!data) return <Message title="Loading your profile" />;
+  if (!data) return <Message isWholePage title="Loading your profile" />;
 
   return (
     <>

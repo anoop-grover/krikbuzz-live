@@ -10,7 +10,8 @@ export const seqSchema = wholeNumber.pipe(z.number().max(MAX_INT));
 
 export const ballsQuerySchema = z.object({
   since: seqSchema.default(0),
-  limit: wholeNumber.pipe(z.number().min(1).max(1000)).default(500),
+  /** Without a limit, every ball is returned. */
+  limit: wholeNumber.pipe(z.number().min(1).max(1000)).optional(),
 });
 
 export const simulateSchema = z

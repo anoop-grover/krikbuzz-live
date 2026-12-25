@@ -20,7 +20,16 @@ describe('loadEnv', () => {
     expect(load).not.toThrow(/hunter2|short\b/);
   });
 
+  it('treats an empty value as missing', () => {
+    expect(loadEnv({ ...valid, REDIS_URL: '', GEMINI_API_KEY: '', PORT: '' })).toMatchObject({
+      PORT: 4000,
+    });
+  });
+
   it.each([
+    ['LLM_BASE_URL', 'https://llm.example/v1'],
+    ['VAPID_PUBLIC_KEY', 'only-half-a-pair'],
+    ['REDIS_URL', 'http://localhost'],
     ['JWT_EXPIRES_IN', 'forever'],
     ['CORS_ORIGINS', '*'],
     ['PORT', '99999'],

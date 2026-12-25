@@ -10,11 +10,14 @@ interface MatchState {
   score: ScoreSnapshot | null;
   /** Oldest first, with no gaps in seq. */
   balls: BallEvent[];
+  /** Lines that arrived after their ball, by seq. */
+  commentary: Record<number, string>;
   load: (detail: MatchDetailResponse) => void;
   setStatus: (status: ConnectionStatus) => void;
   setScore: (score: ScoreSnapshot) => void;
   addBalls: (balls: BallEvent[]) => void;
   addEarlierBalls: (balls: BallEvent[]) => void;
+  addCommentary: (seq: number, text: string) => void;
 }
 
 /** The match on screen. The score is always the server's; nothing here adds up runs. */
@@ -22,7 +25,9 @@ export const useMatchStore = create<MatchState>()((set) => ({
   status: 'connecting',
   score: null,
   balls: [],
-  load: ({ score, recentBalls }) => set({ status: 'connecting', score, balls: recentBalls }),
+  commentary: {},
+  load: ({ score, recentBalls }) =>
+    set({ status: 'connecting', score, balls: recentBalls, commentary: {} }),
   setStatus: (status) => set({ status }),
   setScore: (score) =>
     set((state) => (state.score && score.seq < state.score.seq ? state : { score })),
@@ -32,6 +37,8 @@ export const useMatchStore = create<MatchState>()((set) => ({
       const first = balls[0]?.seq ?? Infinity;
       return { balls: [...earlier.filter((ball) => ball.seq < first), ...balls] };
     }),
+  addCommentary: (seq, text) =>
+    set(({ commentary }) => ({ commentary: { ...commentary, [seq]: text } })),
 }));
 
 export const canLoadEarlier = ({ balls }: Pick<MatchState, 'balls'>): boolean =>

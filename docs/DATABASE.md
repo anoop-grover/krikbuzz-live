@@ -17,6 +17,9 @@ erDiagram
   Match ||--o{ Prediction : "receives"
   Match ||--o{ ChatMessage : "has"
   Match |o--o{ Notification : "is about"
+  Innings ||--o| InningsHighlights : "summed up by"
+  User ||--o{ PushSubscription : "owns"
+  Match ||--o{ PushSubscription : "is watched by"
   Innings ||--o{ Ball : "has"
   Player ||--o{ Ball : "bats, bowls or is out"
   Ball ||--o| Commentary : "described by"
@@ -25,19 +28,21 @@ erDiagram
 
 ## Tables
 
-| Model              | Purpose                                | Key uniqueness                         |
-| ------------------ | -------------------------------------- | -------------------------------------- |
-| `Role`             | `FAN` and `ADMIN`                      | name                                   |
-| `User`             | Accounts                               | email                                  |
-| `Team`, `Player`   | Squads                                 | team name; batting order within a team |
-| `Match`            | A fixture; `lastSeq` numbers its balls | id (`demo` for the demo match)         |
-| `Innings`          | Running totals                         | match + number                         |
-| `Ball`             | Every delivery                         | match + seq                            |
-| `Commentary`       | One line per ball                      | match + seq                            |
-| `Prediction`       | A fan's guess for an over              | user + match + innings + over          |
-| `PredictionResult` | Points for a guess                     | prediction                             |
-| `ChatMessage`      | Fan chat                               | -                                      |
-| `Notification`     | Alerts for a user                      | -                                      |
+| Model               | Purpose                                    | Key uniqueness                         |
+| ------------------- | ------------------------------------------ | -------------------------------------- |
+| `Role`              | `FAN` and `ADMIN`                          | name                                   |
+| `User`              | Accounts                                   | email                                  |
+| `Team`, `Player`    | Squads                                     | team name; batting order within a team |
+| `Match`             | A fixture; `lastSeq` numbers its balls     | id (`demo` for the demo match)         |
+| `Innings`           | Running totals                             | match + number                         |
+| `Ball`              | Every delivery                             | match + seq                            |
+| `Commentary`        | One line per ball                          | match + seq                            |
+| `Prediction`        | A fan's guess for an over                  | user + match + innings + over          |
+| `PredictionResult`  | Points for a guess                         | prediction                             |
+| `ChatMessage`       | Fan chat                                   | -                                      |
+| `Notification`      | Reserved for an in-app inbox; not used yet | -                                      |
+| `InningsHighlights` | Three highlights                           | innings                                |
+| `PushSubscription`  | A browser that wants wicket alerts         | endpoint                               |
 
 ## Rules the database enforces
 
@@ -51,11 +56,15 @@ language cannot express them. Keep them if you ever regenerate that migration.
 - A match and an innings need two different teams.
 - Emails are stored trimmed and lower-cased.
 - Prediction points are 0, 3 or 10.
+- An innings has exactly three highlights.
 
 The two roles are inserted by the migration, so signup works on a database that was never seeded.
 
 ## Design notes
 
+- **Locks.** Storing a ball locks its match row. Saving a prediction takes a shared lock on the same
+  row, so an over cannot start between the check and the save.
+- **`Match.simulatorId` and `simulatorUntil`** are the lease that lets one server at a time bowl.
 - **Ball order.** `seq` increases across a whole match, not per innings. The transaction that
   inserts a ball first increments `Match.lastSeq`; that row lock keeps numbers consecutive.
 - **No separate game state.** Who is batting, who bowls next and free hits are all worked out from

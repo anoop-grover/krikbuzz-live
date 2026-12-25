@@ -1,8 +1,9 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { ballLabel, ballSymbol } from '../apps/web/utils/ball.js';
 import { describeBall, type BallEvent, type MatchDetailResponse } from '@krikbuzz/shared';
 import { connectTestDatabase, resetDatabase } from '../apps/api/tests/helpers/test-database.js';
-import { seedDemoMatch } from '../prisma/demo-match.js';
+import { seedDemoMatch } from '../apps/api/src/modules/matches/demo-match.js';
 
 const API = 'http://localhost:4100/api';
 const PASSWORD = 'correct horse battery';
@@ -112,18 +113,148 @@ test('the home page leads to the live match', async ({ page }) => {
   await expectScoreToMatchApi(page);
 });
 
-test('sections that open later say so', async ({ page }) => {
+/** Signs up through the form, starting from a panel that asks for it. */
+async function joinFromMatch(page: Page, name: string) {
+  await page.getByRole('link', { name: 'Create an account' }).click();
+  await page.getByLabel('Name').fill(name);
+  await page.getByLabel('Email').fill(`${name.toLowerCase()}@example.com`);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  // Back where they started.
+  await expect(page).toHaveURL('/match/demo');
+  await expect(live(page)).toBeVisible();
+}
+
+const openSection = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true }).filter({ visible: true }).click();
+
+test('a fan predicts the next over, and the points arrive live', async ({ page }) => {
   await page.goto('/match/demo');
-  await page.getByRole('button', { name: 'Leaders' }).filter({ visible: true }).click();
-  await expect(page.getByText('No points scored yet')).toBeVisible();
-  for (const [tab, title] of [
-    ['Predict', 'Predictions are not open yet'],
-    ['Chat', 'Fan chat is not open yet'],
-    ['Ask', 'Ask the Match is not open yet'],
-  ] as const) {
-    await page.getByRole('button', { name: tab, exact: true }).filter({ visible: true }).click();
-    await expect(page.getByText(title)).toBeVisible();
+  await openSection(page, 'Predict');
+  await joinFromMatch(page, 'Asha');
+  await openSection(page, 'Predict');
+  await expect(page.getByText('Closes with the next ball')).toBeVisible();
+  await page.getByRole('button', { name: '6 to 10' }).click();
+  await expect(page.getByText('Your prediction is in')).toBeVisible();
+  await expect(page.getByRole('button', { name: '0 to 5' })).toBeDisabled();
+
+  let last = (await bowl(page))[0]!;
+  await expect(page.getByRole('heading', { name: 'How many runs in over 2?' })).toBeVisible();
+  let runs = last.totalRuns;
+  while (!(last.isLegal && last.ball === 6)) {
+    last = (await bowl(page))[0]!;
+    runs += last.totalRuns;
   }
+  const points = runs >= 6 && runs <= 10 ? 10 : 3;
+  await expect(page.getByText(`You said 6 to 10, it was ${runs}`)).toBeVisible();
+  await expect(page.getByText(`${points} points`, { exact: true })).toBeVisible();
+  await openSection(page, 'Leaders');
+  await expect(page.getByRole('row', { name: /Asha \(you\)/ })).toContainText(String(points));
+});
+
+test('two fans chat live, and abuse is not posted', async ({ page, browser }) => {
+  const other = await (await browser.newContext()).newPage();
+  await other.goto('/match/demo');
+  await expect(live(other)).toBeVisible();
+  await openSection(other, 'Chat');
+  await expect(other.getByText('Log in to join the chat.')).toBeVisible();
+
+  await page.goto('/match/demo');
+  await openSection(page, 'Chat');
+  await joinFromMatch(page, 'Bela');
+  await openSection(page, 'Chat');
+  const box = page.getByLabel('Your message');
+  await box.fill('What a start <script>alert(1)</script>');
+  await box.press('Enter');
+  for (const viewer of [page, other]) {
+    await expect(viewer.getByRole('log')).toContainText('What a start <script>alert(1)</script>');
+  }
+  await expect(page.getByRole('log').getByRole('listitem')).toHaveCount(1);
+  await expect(box).toHaveValue('');
+
+  await box.fill('kill yourself');
+  await box.press('Enter');
+  await expect(page.getByText('it may be abusive')).toBeVisible();
+  // Kept, so that it can be edited.
+  await expect(box).toHaveValue('kill yourself');
+  await expect(other.getByRole('log').getByRole('listitem')).toHaveCount(1);
+  await other.context().close();
+});
+
+test('Ask the Match answers by text and by voice, and admits what it cannot know', async ({
+  page,
+}) => {
+  // Stands in for the browser's speech recognition, which needs a microphone.
+  await page.addInitScript(() => {
+    class FakeRecognition {
+      onresult?: (event: unknown) => void;
+      onend?: () => void;
+      start() {
+        setTimeout(() => {
+          this.onresult?.({ results: [[{ transcript: 'How many wickets have fallen?' }]] });
+          this.onend?.();
+        }, 50);
+      }
+      abort() {}
+    }
+    const spoken: string[] = [];
+    Object.assign(window, { SpeechRecognition: FakeRecognition, spoken });
+    window.speechSynthesis.speak = (speech) => void spoken.push(speech.text);
+  });
+  await bowl(page, 30);
+  const { score } = (await (
+    await page.request.get(`${API}/matches/demo`)
+  ).json()) as MatchDetailResponse;
+
+  await page.goto('/match/demo');
+  await openSection(page, 'Ask');
+  await page.getByRole('button', { name: 'What is the run rate?' }).click();
+  await expect(page.getByText(`The run rate is ${score.innings.runRate.toFixed(2)}`)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Ask by voice' }).click();
+  const answer = page.getByText(/have lost \d+ wickets? in this innings\./);
+  await expect(answer).toContainText(`lost ${score.innings.wickets} wicket`);
+  const spoken = await page.evaluate(() => (window as unknown as { spoken: string[] }).spoken);
+  expect(spoken).toEqual([await answer.textContent()]);
+
+  await page.getByLabel('Your question').fill('Who will win tomorrow?');
+  await page.getByLabel('Your question').press('Enter');
+  await expect(page.getByText("I don't have enough match data")).toBeVisible();
+});
+
+test('highlights appear when an innings ends', async ({ page }) => {
+  await page.goto('/match/demo');
+  await expect(live(page)).toBeVisible();
+  let last: BallEvent[] = [];
+  while (last.at(-1)?.innings !== 2) last = await bowl(page, 30);
+  const highlights = page.getByRole('region', { name: 'Highlights of innings 1' });
+  await expect(highlights.getByRole('listitem')).toHaveCount(3);
+  await expect(highlights).toContainText('was the highest scorer');
+});
+
+test('the scorecard opens without a connection and catches up afterwards', async ({
+  page,
+  context,
+}) => {
+  await bowl(page, 10);
+  await page.goto('/match/demo');
+  await expect(live(page)).toBeVisible();
+  const shown = await page.getByTestId('score').textContent();
+  // The service worker is ready once the files of this page are stored.
+  await expect
+    .poll(() => page.evaluate(async () => (await (await caches.open('krikbuzz-v1')).keys()).length))
+    .toBeGreaterThan(8);
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByTestId('score')).toHaveText(shown!);
+  await expect(page.getByRole('status').first()).toContainText('You are offline');
+
+  await bowl(page, 5);
+  await context.setOffline(false);
+  await expect(live(page)).toBeVisible({ timeout: 20_000 });
+  await expectScoreToMatchApi(page);
+  await expect.poll(() => shownSeqs(page)).toEqual(descending(15, 1));
 });
 
 test('a fan can sign up, see their profile, log out and log back in', async ({ page }) => {
@@ -170,4 +301,89 @@ test('no page scrolls sideways on a narrow phone', async ({ page }) => {
     await page.waitForLoadState('networkidle');
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(320);
   }
+  await page.goto('/match/demo');
+  for (const section of ['Predict', 'Leaders', 'Chat', 'Ask']) {
+    await openSection(page, section);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), section).toBe(320);
+  }
+});
+
+test('a wicket alert shows a notification that leads to the match', async ({ page, context }) => {
+  await context.grantPermissions(['notifications']);
+  await page.goto('/match/demo');
+  await expect(live(page)).toBeVisible();
+  // "Ready" can come a moment before the worker is fully active.
+  await expect
+    .poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state))
+    .toBe('activated');
+  // What the server sends, handed straight to the worker instead of through a push service.
+  const shown = await context.serviceWorkers()[0]!.evaluate(async () => {
+    const scope = globalThis as unknown as {
+      PushEvent: new (type: string, init: { data: string }) => ExtendableEvent;
+      registration: ServiceWorkerRegistration;
+    };
+    type ExtendableEvent = Event & { waitUntil: (work: Promise<unknown>) => void };
+    const data = JSON.stringify({
+      title: 'Wicket! Asha is out',
+      body: 'BLR 40/2',
+      matchId: 'demo',
+    });
+    const event = new scope.PushEvent('push', { data });
+    // Chrome forgets a notification if it is asked for the list while still showing it.
+    const work: Promise<unknown>[] = [];
+    event.waitUntil = (promise) => void work.push(promise);
+    globalThis.dispatchEvent(event);
+    await Promise.all(work);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const all = await scope.registration.getNotifications();
+    return all.map(({ title, body, data: extra }) => ({ title, body, data: extra as unknown }));
+  });
+  expect(shown).toEqual([
+    { title: 'Wicket! Asha is out', body: 'BLR 40/2', data: { url: '/match/demo' } },
+  ]);
+});
+
+test('has no accessibility faults that a scan can find', async ({ page }) => {
+  await bowl(page, 30);
+  const scan = async (name: string) => {
+    // Half-finished fades would be measured as low contrast.
+    await page.waitForTimeout(600);
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(
+      violations.map(({ id, nodes }) => `${id}: ${nodes[0]?.html}`),
+      name,
+    ).toEqual([]);
+  };
+  for (const path of ['/', '/login', '/signup', '/profile']) {
+    await page.goto(path);
+    await scan(path);
+  }
+  await page.goto('/match/demo');
+  await expect(live(page)).toBeVisible();
+  for (const section of ['Predict', 'Leaders', 'Chat', 'Ask']) {
+    await openSection(page, section);
+    await scan(section);
+  }
+});
+
+test('the match centre works with the keyboard alone', async ({ page }) => {
+  await bowl(page, 6);
+  await page.goto('/match/demo');
+  await expect(live(page)).toBeVisible();
+  const focusOn = async (name: string) => {
+    for (let i = 0; i < 40; i += 1) {
+      await page.keyboard.press('Tab');
+      const label = await page.evaluate(
+        () =>
+          document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent,
+      );
+      if (label?.trim() === name) return;
+    }
+    throw new Error(`Could not reach "${name}" with the Tab key`);
+  };
+  await focusOn('Ask');
+  await page.keyboard.press('Enter');
+  await focusOn('What is the run rate?');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(/^The run rate is/)).toBeVisible();
 });

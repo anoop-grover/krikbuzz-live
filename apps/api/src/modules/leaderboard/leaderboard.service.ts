@@ -7,7 +7,6 @@ export function createLeaderboardService(prisma: PrismaClient) {
   return {
     /**
      * Totals over scored predictions. Equal points and equal correct predictions share a rank.
-     * Empty until Phase 3 starts scoring overs.
      */
     async top(matchId: string): Promise<LeaderboardEntry[]> {
       return prisma.$queryRaw<LeaderboardEntry[]>`

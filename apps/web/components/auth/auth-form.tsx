@@ -61,6 +61,12 @@ const FORMS = {
   },
 } satisfies Record<string, { title: string; fields: Field[]; other: object }>;
 
+/** Where to go after signing in. Only pages of this site: a link must not send anyone elsewhere. */
+function nextPage(): string {
+  const next = new URLSearchParams(window.location.search).get('next') ?? '/';
+  return /^\/(?![/\\])/.test(next) ? next : '/';
+}
+
 export function AuthForm({ mode }: { mode: keyof typeof FORMS }) {
   const api = useApi();
   const router = useRouter();
@@ -73,7 +79,7 @@ export function AuthForm({ mode }: { mode: keyof typeof FORMS }) {
       mode === 'login' ? api.login(values) : api.signup(values),
     onSuccess: (response) => {
       signIn(response);
-      router.push('/');
+      router.push(nextPage());
     },
   });
   const fieldErrors = submit.error instanceof ApiError ? submit.error.fields : {};

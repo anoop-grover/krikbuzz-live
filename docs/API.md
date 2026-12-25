@@ -5,22 +5,25 @@ Base URL: `http://localhost:4000`. Bodies are JSON, up to 16 KB. Response types 
 
 ## Routes
 
-| Method and path                     | Access    | Status                       |
-| ----------------------------------- | --------- | ---------------------------- |
-| `GET /api/health`                   | Public    | Works                        |
-| `POST /api/auth/signup`             | Public    | Works                        |
-| `POST /api/auth/login`              | Public    | Works                        |
-| `GET /api/users/me`                 | Signed in | Works                        |
-| `GET /api/matches`                  | Public    | Works                        |
-| `GET /api/matches/:id`              | Public    | Works                        |
-| `GET /api/matches/:id/balls`        | Public    | Works                        |
-| `GET /api/matches/:id/leaderboard`  | Public    | Works; empty until Phase 3   |
-| `POST /api/matches/:id/predictions` | Signed in | Checks the request, then 501 |
-| `POST /api/matches/:id/chat`        | Signed in | Checks the request, then 501 |
-| `POST /api/matches/:id/ask`         | Public    | Checks the request, then 501 |
-| `POST /api/matches/:id/simulate`    | Admin     | Works                        |
-
-The 501 routes already enforce sign-in, role, input and match existence. They store nothing.
+| Method and path                        | Access    |
+| -------------------------------------- | --------- |
+| `GET /api/health`                      | Public    |
+| `POST /api/auth/signup`                | Public    |
+| `POST /api/auth/login`                 | Public    |
+| `GET /api/users/me`                    | Signed in |
+| `GET /api/matches`                     | Public    |
+| `GET /api/matches/:id`                 | Public    |
+| `GET /api/matches/:id/balls`           | Public    |
+| `GET /api/matches/:id/highlights`      | Public    |
+| `GET /api/matches/:id/leaderboard`     | Public    |
+| `POST /api/matches/:id/predictions`    | Signed in |
+| `GET /api/matches/:id/predictions/me`  | Signed in |
+| `GET /api/matches/:id/chat`            | Public    |
+| `POST /api/matches/:id/chat`           | Signed in |
+| `POST /api/matches/:id/ask`            | Public    |
+| `POST /api/matches/:id/simulate`       | Admin     |
+| `GET /api/push/key`                    | Public    |
+| `POST`, `DELETE /api/matches/:id/push` | Signed in |
 
 ## Authentication
 
@@ -58,9 +61,14 @@ Every error has the same shape. `details` is present only for some codes.
 | 404    | `NOT_FOUND`           | No such match or route                                |
 | 409    | `EMAIL_TAKEN`         | An account with this email exists                     |
 | 409    | `MATCH_NOT_READY`     | The match lacks players or innings                    |
+| 409    | `OVER_LOCKED`         | The over has already started                          |
+| 409    | `OVER_NOT_OPEN`       | The innings is too far ahead to predict               |
+| 409    | `ALREADY_PREDICTED`   | One prediction per over                               |
+| 422    | `MESSAGE_BLOCKED`     | Moderation refused the chat message                   |
+| 429    | `RATE_LIMITED`        | Too many requests; wait for the time in `Retry-After` |
+| 503    | `NOT_AVAILABLE`       | Wicket alerts are not set up on this server           |
 | 413    | `PAYLOAD_TOO_LARGE`   | The body is over 16 KB                                |
 | 500    | `INTERNAL_ERROR`      | Unexpected; the cause is in the server log            |
-| 501    | `NOT_IMPLEMENTED`     | Ships in the phase given by `details.phase`           |
 
 ## Details
 
@@ -116,8 +124,8 @@ Returns balls with a `seq` greater than `since` (default 0), oldest first.
 { "balls": [], "hasMore": false }
 ```
 
-`limit` is 1-1000, default 500. The demo match never ends, so one response cannot hold every ball.
-When `hasMore` is true, call again with `since` set to the last `seq` you received.
+**Without `limit`, every ball after `since` is returned**, however many there are. With `limit`
+(1-1000), you get that many; when `hasMore` is true, ask again with `since` set to the last `seq`.
 
 Each ball has this shape:
 
@@ -139,12 +147,13 @@ Each ball has this shape:
   "totalRuns": 1,
   "isLegal": false,
   "wicket": null,
-  "timestamp": "2026-12-24T06:00:00.000Z"
+  "timestamp": "2026-12-24T06:00:00.000Z",
+  "commentary": null
 }
 ```
 
 `over` starts at 1. `ball` is 1-6; a wide or no-ball has the number of the legal ball still to come.
-`wicket` is null or `{ "type": "BOWLED", "player": {...} }`.
+`wicket` is null or `{ "type": "BOWLED", "player": {...} }`. `commentary` is null until it is written.
 
 ### `GET /api/matches/:id/leaderboard`
 
@@ -152,21 +161,57 @@ Each ball has this shape:
 `correctPredictions` and `totalPredictions`, counting scored predictions only. Ties on points are
 split by correct predictions; if those match too, the rank is shared.
 
+### `GET /api/matches/:id/highlights`
+
+`200 {"highlights": [...]}`: the last three finished innings, newest first. Each has `innings`,
+`title` and `highlights`, always three sentences.
+
 ### `POST /api/matches/:id/predictions`
 
 ```json
 { "innings": 1, "over": 5, "bucket": "6-10" }
 ```
 
-`bucket` is `0-5`, `6-10` or `11+`. `over` starts at 1.
+`bucket` is `0-5`, `6-10` or `11+`, for all runs in the over, extras included. `over` starts at 1.
+Use the `innings` and `over` of the latest ball: any later over of that innings is open, and so are
+all overs of the next one. `score.nextOver` in `GET /api/matches/:id` names the next over to start.
+
+Returns `201`:
+
+```json
+{ "prediction": { "innings": 1, "over": 5, "bucket": "6-10", "result": null } }
+```
+
+Once the over has ended, `result` is `{ "runs": 8, "bucket": "6-10", "points": 10 }`.
+
+### `GET /api/matches/:id/predictions/me`
+
+`200 {"predictions": [...]}`: your 20 latest, newest first.
 
 ### `POST /api/matches/:id/chat`
 
-`{ "text": "..." }`, 1-500 characters.
+`{ "text": "..." }`, 1-500 characters. Returns `201 {"message": {...}}` with `id`, `user`, `text` and
+`createdAt`. At most 5 messages in any 10 seconds; refused messages count.
+
+### `GET /api/matches/:id/chat`
+
+`200 {"messages": [...]}`: the latest 50, oldest first.
 
 ### `POST /api/matches/:id/ask`
 
-`{ "question": "..." }`, 1-300 characters. Will return `{ "answer": "..." }`.
+`{ "question": "..." }`, 1-300 characters. Returns `200 { "answer": "..." }`. When the stored balls
+cannot answer: `I don't have enough match data to answer that question.` At most 60 questions a
+minute from one address.
+
+It knows the score, run rate, chase, target, result, teams, top scorer, best bowler, batters and
+bowler right now, any one player, wickets, last wicket, last ball, last over, any one over, the best
+over, fours, sixes, extras, and overs left; for this innings or the previous one.
+
+### Push alerts
+
+`GET /api/push/key` returns `{"publicKey": "..."}`, or null when alerts are not set up. `POST
+/api/matches/:id/push` takes the JSON of a browser's `PushSubscription`; `DELETE` takes
+`{"endpoint": "..."}`. Both return `204`.
 
 ### `POST /api/matches/:id/simulate`
 

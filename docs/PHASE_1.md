@@ -1,5 +1,7 @@
 # Phase 1 report: foundation, database and authentication
 
+> Written when this phase was finished. Later phases have since filled in what it lists as missing.
+
 ## Delivered
 
 - npm workspaces monorepo: TypeScript (strict), ESLint, Prettier, validated environment variables.

@@ -15,17 +15,21 @@ const teamWithSquad = {
 
 export type LoadedInnings = Omit<ScoreInput, 'innings' | 'balls'> & {
   innings: ScoreInput['innings'] & { id: string };
-  balls: (ScoreInput['balls'][number] & { seq: number })[];
+  balls: (ScoreInput['balls'][number] & { seq: number; overNumber: number })[];
   frontlineBowlerIds: string[];
 };
 
-/** Loads a match's latest innings with everything needed to score it or bowl its next ball. */
-export async function loadLatestInnings(
+/**
+ * Loads an innings with everything needed to score it or bowl its next ball: the latest one, or
+ * the one with the given number.
+ */
+export async function loadInnings(
   db: Prisma.TransactionClient,
   matchId: string,
+  number?: number,
 ): Promise<LoadedInnings | null> {
   const [innings, previous] = await db.innings.findMany({
-    where: { matchId },
+    where: { matchId, ...(number !== undefined && { number: { lte: number } }) },
     orderBy: { number: 'desc' },
     take: 2,
     include: {
@@ -34,7 +38,7 @@ export async function loadLatestInnings(
       bowlingTeam: teamWithSquad,
     },
   });
-  if (!innings) return null;
+  if (!innings || (number !== undefined && innings.number !== number)) return null;
 
   const balls = await db.ball.findMany({
     where: { inningsId: innings.id },

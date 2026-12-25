@@ -1,9 +1,11 @@
 import type { Logger } from '../config/logger.js';
 import type { MatchEngine } from './match-engine.js';
+import type { Lease } from './simulator-lease.js';
 
 const MAX_RETRY_DELAY_MS = 15_000;
+const STANDBY_CHECK_MS = 1_000;
 
-/** Bowls a ball at a steady pace until stopped. */
+/** Bowls a ball at a steady pace until stopped. Stands by while another process does it. */
 export class Simulator {
   #timer: NodeJS.Timeout | undefined;
   #current: Promise<void> | undefined;
@@ -11,7 +13,8 @@ export class Simulator {
   #failures = 0;
 
   constructor(
-    private readonly engine: MatchEngine,
+    private readonly engine: Pick<MatchEngine, 'bowl'>,
+    private readonly lease: Lease,
     private readonly matchId: string,
     private readonly intervalMs: number,
     private readonly logger: Logger,
@@ -24,11 +27,12 @@ export class Simulator {
     this.#schedule(Date.now());
   }
 
-  /** Resolves once any ball in progress is stored. */
+  /** Resolves once any ball in progress is stored and another process may take over. */
   async stop(): Promise<void> {
     this.#running = false;
     clearTimeout(this.#timer);
     await this.#current;
+    await this.lease.release();
   }
 
   #schedule(dueAt: number): void {
@@ -43,6 +47,10 @@ export class Simulator {
   async #tick(dueAt: number): Promise<void> {
     let nextAt: number;
     try {
+      if (!(await this.lease.hold())) {
+        if (this.#running) this.#schedule(Date.now() + STANDBY_CHECK_MS);
+        return;
+      }
       await this.engine.bowl(this.matchId);
       this.#failures = 0;
       // Measured from when this ball was due, so time spent bowling does not slow the pace.

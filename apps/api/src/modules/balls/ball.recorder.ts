@@ -9,7 +9,8 @@ import {
   nextBowler,
   totalsOf,
 } from '../innings/innings.rules.js';
-import { loadLatestInnings, type LoadedInnings } from '../innings/innings.repository.js';
+import { loadInnings, type LoadedInnings } from '../innings/innings.repository.js';
+import { scoreOver, type OverResult } from '../predictions/predictions.scoring.js';
 import { buildScore } from '../innings/innings.score.js';
 import { generateDelivery } from './ball.generator.js';
 import { ballInclude, toBallEvent } from './balls.service.js';
@@ -17,13 +18,15 @@ import { ballInclude, toBallEvent } from './balls.service.js';
 export interface RecordedBall {
   ball: BallEvent;
   score: ScoreSnapshot;
+  /** Set when this ball ended an over. */
+  over: OverResult | null;
 }
 
 const notReady = (reason: string) => new AppError(409, 'MATCH_NOT_READY', reason);
 
 /**
  * Bowls and stores one ball in a single transaction, so a ball can never be saved without the
- * matching totals. Everything is worked out from stored rows, so a restart loses nothing.
+ * matching totals, nor an over end without its predictions being scored. Everything is worked out from stored rows, so a restart loses nothing.
  */
 export function recordNextBall(
   prisma: PrismaClient,
@@ -75,21 +78,34 @@ export function recordNextBall(
       include: ballInclude,
     });
 
-    const balls = [...innings.balls, { ...delivery, seq }];
+    const balls = [...innings.balls, { ...delivery, seq, overNumber: row.overNumber }];
     const totals = totalsOf(balls);
-    const over = isInningsOver(totals, innings);
-    const status = over ? 'COMPLETED' : 'IN_PROGRESS';
+    const inningsEnded = isInningsOver(totals, innings);
+    const overEnded = inningsEnded || (delivery.isLegal && totals.legalBalls % 6 === 0);
+    const status = inningsEnded ? 'COMPLETED' : 'IN_PROGRESS';
     await tx.innings.update({
       where: { id: innings.innings.id },
       data: {
         ...totals,
         status,
         ...(innings.balls.length === 0 && { startedAt: row.createdAt }),
-        ...(over && { endedAt: row.createdAt }),
+        ...(inningsEnded && { endedAt: row.createdAt }),
       },
     });
 
+    const over = overEnded
+      ? await scoreOver(tx, {
+          matchId,
+          innings: innings.innings.number,
+          over: row.overNumber,
+          runs: balls
+            .filter((ball) => ball.overNumber === row.overNumber)
+            .reduce((sum, ball) => sum + ball.totalRuns, 0),
+        })
+      : null;
+
     return {
+      over,
       ball: toBallEvent(row),
       score: buildScore({ ...innings, seq, balls, innings: { ...innings.innings, status } }),
     };
@@ -98,7 +114,7 @@ export function recordNextBall(
 
 /** The innings to bowl in. Teams swap when one ends, and the match simply carries on. */
 async function openInnings(tx: Prisma.TransactionClient, matchId: string): Promise<LoadedInnings> {
-  const latest = await loadLatestInnings(tx, matchId);
+  const latest = await loadInnings(tx, matchId);
   if (!latest) throw notReady('The match has no innings.');
   if (latest.innings.status !== 'COMPLETED') return latest;
 
@@ -110,5 +126,5 @@ async function openInnings(tx: Prisma.TransactionClient, matchId: string): Promi
       bowlingTeamId: latest.battingTeam.id,
     },
   });
-  return (await loadLatestInnings(tx, matchId))!;
+  return (await loadInnings(tx, matchId))!;
 }

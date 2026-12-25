@@ -12,7 +12,7 @@
   ],
   "scripts": {
     "postinstall": "npm run build -w @krikbuzz/shared",
-    "dev": "concurrently -k -n api,web \"npm run dev -w @krikbuzz/api\" \"npm run dev -w @krikbuzz/web\"",
+    "dev": "prisma generate && concurrently -k -n api,web \"npm run dev -w @krikbuzz/api\" \"npm run dev -w @krikbuzz/web\"",
     "dev:api": "npm run dev -w @krikbuzz/api",
     "dev:web": "npm run dev -w @krikbuzz/web",
     "build": "prisma generate && npm run build --workspaces",
@@ -30,25 +30,32 @@
     "db:migrate:test": "tsx prisma/migrate-test-db.ts",
     "db:seed": "tsx --env-file-if-exists=.env prisma/seed.ts",
     "db:studio": "prisma studio",
-    "test:e2e": "npm run build && playwright test"
+    "test:e2e": "npm run build && playwright test",
+    "db:up": "docker compose up -d postgres redis",
+    "start:deploy": "prisma migrate deploy && npm run start:api",
+    "load-test": "node scripts/load-test.mjs",
+    "ai:check": "tsx scripts/check-ai.ts",
+    "push:keys": "web-push generate-vapid-keys"
   },
   "overrides": {
     "mysql2": "^3.27.0",
     "effect": "^3.22.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
-    "@types/node": "^22.20.8",
     "concurrently": "^10.1.0",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",
-    "typescript-eslint": "^8.77.0"
+    "typescript-eslint": "^8.77.0",
+    "ws": "^8.23.4"
   },
   "dependencies": {
-    "typescript": "^6.0.3",
-    "prisma": "^7.10.1"
+    "@types/node": "^22.20.8",
+    "prisma": "^7.10.1",
+    "typescript": "^6.0.3"
   }
 }

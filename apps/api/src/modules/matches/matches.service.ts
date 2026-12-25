@@ -8,7 +8,7 @@ import {
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { notFound } from '../../utils/errors.js';
 import { ballInclude, toBallEvent } from '../balls/balls.service.js';
-import { loadLatestInnings } from '../innings/innings.repository.js';
+import { loadInnings } from '../innings/innings.repository.js';
 import { buildScore } from '../innings/innings.score.js';
 
 const RECENT_BALLS = 36;
@@ -61,7 +61,7 @@ function toSummary({
 }
 
 async function loadScore(db: Prisma.TransactionClient, matchId: string): Promise<ScoreSnapshot> {
-  const innings = await loadLatestInnings(db, matchId);
+  const innings = await loadInnings(db, matchId);
   if (!innings) throw notFound('Innings');
   return buildScore(innings);
 }

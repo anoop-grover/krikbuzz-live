@@ -12,7 +12,7 @@ export function ThisOver({ balls }: { balls: BallEvent[] }) {
 
   return (
     <div>
-      <h3 className="font-semibold text-dim">{latest ? `Over ${latest.over}` : 'First over'}</h3>
+      <h2 className="font-semibold text-dim">{latest ? `Over ${latest.over}` : 'First over'}</h2>
       <ol data-testid="this-over" className="mt-3 flex flex-wrap gap-2">
         {over.map((ball) => (
           <motion.li

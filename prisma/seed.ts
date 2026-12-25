@@ -1,7 +1,7 @@
 import { createPrisma } from '../apps/api/src/config/database.js';
 import { signupSchema } from '../apps/api/src/modules/auth/auth.schemas.js';
 import { hashPassword } from '../apps/api/src/modules/auth/password.js';
-import { seedDemoMatch } from './demo-match.js';
+import { seedDemoMatch } from '../apps/api/src/modules/matches/demo-match.js';
 
 const { DATABASE_URL, SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD } = process.env;
 if (!DATABASE_URL) throw new Error('DATABASE_URL is not set. Copy .env.example to .env first.');

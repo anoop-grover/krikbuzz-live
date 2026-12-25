@@ -9,6 +9,7 @@ export const ballInclude = {
   nonStriker: playerSelect,
   bowler: playerSelect,
   dismissedPlayer: playerSelect,
+  commentary: { select: { text: true } },
 } satisfies Prisma.BallInclude;
 
 type BallRow = Prisma.BallGetPayload<{ include: typeof ballInclude }>;
@@ -40,11 +41,12 @@ export const toBallEvent = (row: BallRow): BallEvent => ({
       ? { type: row.wicketType, player: row.dismissedPlayer }
       : null,
   timestamp: row.createdAt.toISOString(),
+  commentary: row.commentary?.text ?? null,
 });
 
 export function createBallsService(prisma: PrismaClient) {
   return {
-    /** Balls with seq greater than `since`, oldest first. */
+    /** Up to `limit` balls with seq greater than `since`, oldest first. */
     async listSince(matchId: string, since: number, limit: number): Promise<BallsResponse> {
       const rows = await prisma.ball.findMany({
         where: { matchId, seq: { gt: since } },

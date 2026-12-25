@@ -16,5 +16,6 @@ export default tseslint.config(
       'no-console': ['error', { allow: ['error'] }],
     },
   },
-  { files: ['prisma/**/*.ts'], rules: { 'no-console': 'off' } },
+  { files: ['apps/web/public/sw.js'], languageOptions: { globals: globals.serviceworker } },
+  { files: ['prisma/**/*.ts', 'scripts/**'], rules: { 'no-console': 'off' } },
 );

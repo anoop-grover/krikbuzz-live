@@ -1,4 +1,4 @@
-import type { BallEvent, ServerMessage } from '@krikbuzz/shared';
+import type { BallEvent, MatchEvent, ServerMessage } from '@krikbuzz/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveMatch, type ConnectionStatus } from '@/services/live-match';
 
@@ -27,20 +27,24 @@ const ready = (seq: number): ServerMessage => ({ type: 'ready', matchId: 'demo',
 
 let batches: number[][];
 let statuses: ConnectionStatus[];
+let events: MatchEvent[];
 let stale: number;
 let live: LiveMatch;
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('navigator', { onLine: true });
   vi.stubGlobal('WebSocket', FakeSocket);
   FakeSocket.all = [];
   batches = [];
   statuses = [];
+  events = [];
   stale = 0;
   live = new LiveMatch('ws://api', 'demo', 10, {
     onBalls: (balls: BallEvent[]) => batches.push(balls.map((ball) => ball.seq)),
     onScore: () => undefined,
+    onEvent: (event) => events.push(event),
     onStatus: (status) => statuses.push(status),
     onStale: () => (stale += 1),
   });
@@ -128,6 +132,25 @@ describe('LiveMatch', () => {
     vi.advanceTimersByTime(3_000);
     expect(stale).toBeGreaterThan(1);
     expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it('passes on events, also during a replay', () => {
+    const event: MatchEvent = { type: 'commentary', matchId: 'demo', seq: 11, text: 'Four!' };
+    latest().send(event, 11, ready(11));
+    expect(events).toEqual([event]);
+    expect(batches).toEqual([[11]]);
+  });
+
+  it('waits for a connection instead of trying without one', () => {
+    latest().onclose!();
+    vi.stubGlobal('navigator', { onLine: false });
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(statuses.at(-1)).toBe('offline');
+    vi.stubGlobal('navigator', { onLine: true });
+    window.dispatchEvent(new Event('online'));
+    vi.advanceTimersByTime(1_000);
+    expect(FakeSocket.all).toHaveLength(2);
   });
 
   it('stays closed once closed', () => {

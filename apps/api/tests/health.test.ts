@@ -14,7 +14,7 @@ describe('GET /api/health', () => {
 
   it('returns 503 when the database is unreachable', async () => {
     const prisma = createPrisma({ url: 'postgresql://nobody@127.0.0.1:1/none', poolMax: 1 });
-    const { app } = createTestContext(prisma);
+    const { app } = createTestContext({ prisma });
     const response = await request(app).get('/api/health').expect(503);
     expect(response.body).toEqual({ status: 'unavailable' });
     await prisma.$disconnect();

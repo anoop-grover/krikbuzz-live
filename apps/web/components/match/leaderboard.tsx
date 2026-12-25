@@ -4,11 +4,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Message } from '@/components/ui/message';
 import { useApi } from '@/hooks/use-api';
+import { matchKeys } from '@/hooks/use-live-match';
+import { useSession } from '@/hooks/use-session';
 
 export function Leaderboard({ matchId }: { matchId: string }) {
   const api = useApi();
+  const { user } = useSession();
   const { data, error, isPending, refetch } = useQuery({
-    queryKey: ['leaderboard', matchId],
+    queryKey: matchKeys.leaderboard(matchId),
     queryFn: ({ signal }) => api.leaderboard(matchId, signal),
   });
 
@@ -27,8 +30,7 @@ export function Leaderboard({ matchId }: { matchId: string }) {
   if (data.length === 0) {
     return (
       <Message title="No points scored yet">
-        Fans will earn points here by predicting the runs in the next over. Predictions are not open
-        yet.
+        Predict the runs in the next over. Points appear here as soon as that over ends.
       </Message>
     );
   }
@@ -46,7 +48,10 @@ export function Leaderboard({ matchId }: { matchId: string }) {
         {data.map((entry) => (
           <tr key={entry.userId} className="border-t border-rail/60">
             <td className="py-3 pr-3 text-dim">{entry.rank}</td>
-            <td className="w-full max-w-0 truncate font-medium">{entry.name}</td>
+            <td className="w-full max-w-0 truncate font-medium">
+              {entry.name}
+              {entry.userId === user?.id && <span className="text-dim"> (you)</span>}
+            </td>
             <td className="pl-3 text-right text-dim">
               {entry.correctPredictions}/{entry.totalPredictions}
             </td>
