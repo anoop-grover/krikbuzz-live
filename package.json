@@ -11,7 +11,7 @@
     "apps/*"
   ],
   "scripts": {
-    "postinstall": "prisma generate && npm run build -w @krikbuzz/shared",
+    "postinstall": "npm run build -w @krikbuzz/shared",
     "dev": "concurrently -k -n api,web \"npm run dev -w @krikbuzz/api\" \"npm run dev -w @krikbuzz/web\"",
     "dev:api": "npm run dev -w @krikbuzz/api",
     "dev:web": "npm run dev -w @krikbuzz/web",
